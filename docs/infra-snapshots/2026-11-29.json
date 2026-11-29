@@ -1,6 +1,6 @@
 {
   "snapshot_date": "2026-11-29",
-  "snapshot_ts": "2026-11-29T14:56:33Z",
+  "snapshot_ts": "2026-11-29T17:06:05Z",
   "gcp_project": "declutrmail-ai-prod",
   "cloud_run": {
     "api": {
