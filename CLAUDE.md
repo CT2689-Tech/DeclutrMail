@@ -12,35 +12,15 @@
 ## 1. How to work
 
 - **Default is ship.** If §2.0 does not name it, do it without asking.
-- **Smallest change that solves the problem.** Match the code around it. No
-  extra features, abstractions or clean-ups the task did not ask for.
-- **Finish it.** Do everything you can yourself; ask only for what only the
-  founder can do, and ask for the smallest step that unblocks you.
+- **Runs without asking:** anything read-only, routine building, deleting
+  merged branches and worktrees.
+- **Asks first:** any other delete, and Tier 1 (§2.0). Publishing in the
+  founder's name, spending money and accepting terms need a yes each time.
+- **Report:** TLDR first, plain words, and what you did not check.
 
-**What runs without asking**
-
-- Anything that only reads: code, logs, dashboards, websites, analytics.
-- Routine building: edits, tests, commits, branches, pull requests.
-- Deleting branches and worktrees whose work is merged.
-
-**What asks first**
-
-- Any other delete or destructive step.
-- Everything in Tier 1 (§2.0).
-- Each time, even after an earlier yes: publishing a post or message in the
-  founder's name, spending money, accepting terms.
-
-**The founder's hands only:** passwords, payment cards, CAPTCHAs, sign-up
-verification codes, a real Google OAuth connect or revoke.
-
-**Talking to the founder**
-
-- Start with a TLDR of one to three lines. Plain words, no jargon.
-- Say what a change means for a user in one line.
-- Keep apart: proven by a test · checked by hand · not checked. And: ready ·
-  merged · deployed · verified in production.
-- Questions come batched, numbered, after the research, each with options,
-  one recommendation and a confidence percentage.
+The founder's full working agreement is in his user-level `CLAUDE.md`, which
+Claude Code loads on his machine. The four lines above are the summary for
+agents that do not see it.
 
 ---
 
@@ -219,43 +199,24 @@ branches (`claude/…`, `codex/…`, `cursor/…`) are fine. Never `--no-verify`
 
 ## 8. Done means you saw it work
 
-### 8.2 Definition of done
-
-Typecheck, lint and the affected tests pass, and you opened the changed
-thing once and saw it work. Docs-only changes need green CI and nothing
-more. Say plainly what you did not check.
-
-### 8.3 A green test is not proof
-
-For a bug fix, watch the new test fail without the fix. Then say what the
-user sees before and after.
-
-### 8.4 A guard that cannot fail is not a guard
-
-A check that sees nothing must fail loudly, not print green. A watchdog that
-is red every day is not read: fix it or delete it.
-
-### 8.5 A claim is only as true as what backs it
-
-Before a sentence names a cause, count or guarantee, name what proves it. If
-nothing does: delete it, prove it, or mark it unverified, in that order.
-Never add a qualifying clause to make it pass.
-
-**Copy budgets:** button ≤ 3 words · toast one sentence · error is cause plus
-next step, ≤ 2 sentences · empty state is a title plus one sentence or one
-action.
-
-### 8.6 Fix the class, not the instance
-
-When you find one defect, search for its siblings before calling it fixed.
-
-### 8.7 Trying it
-
-Signed-in flows use the dev test login: set `DEV_AUTH_ENABLED=true` and
-`DEV_AUTH_EMAIL_PREFIX` in `.env.local`, then open
-`http://localhost:4000/api/auth/dev/login?email=<the dev address>`. Screens with
-connect, sync or mailbox-switch states, and the traps where a tool lies
-about the product, are covered in `docs/engineering-invariants.md`.
+- **8.2 Done.** Typecheck, lint and the affected tests pass, and you opened
+  the changed thing once and saw it work. Docs-only changes need green CI
+  and nothing more.
+- **8.3 A green test is not proof.** For a bug fix, watch the new test fail
+  without the fix.
+- **8.4 A guard that cannot fail is not a guard.** A check that sees nothing
+  must fail loudly. A watchdog that is red every day is not read: fix it or
+  delete it.
+- **8.5 A claim is only as true as what backs it.** Name what proves it, or
+  delete it, or mark it unverified. **Copy budgets:** button ≤ 3 words ·
+  toast one sentence · error is cause plus next step, ≤ 2 sentences · empty
+  state is a title plus one sentence or one action.
+- **8.6 Fix the class, not the instance.** Look for a defect's siblings.
+- **8.7 Trying it.** Signed-in flows use the dev test login: set
+  `DEV_AUTH_ENABLED=true` and `DEV_AUTH_EMAIL_PREFIX` in `.env.local`, then
+  open `http://localhost:4000/api/auth/dev/login?email=<the dev address>`.
+  Screens with connect, sync or mailbox-switch states, and the traps where
+  a tool lies about the product: `docs/engineering-invariants.md`.
 
 ---
 
