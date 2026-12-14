@@ -11,6 +11,8 @@ import {
   DB_SQL,
 } from './weekly-numbers-report.mjs';
 
+const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const dbRow = {
   signups_7d: 3,
   signups_total: 40,
@@ -68,8 +70,7 @@ test('starved: a missing key is UNVERIFIED by source name, and the report says s
   const sections = await Promise.all(SOURCES.map((s) => collect(s, {})));
   assert.ok(sections.every((s) => s.error?.startsWith('missing ')));
   const text = formatReport(sections, '2026-12-14');
-  for (const s of SOURCES)
-    assert.match(text, new RegExp(`${s.name.replace(/[()]/g, '\\$&')}\\n  UNVERIFIED: missing`));
+  for (const s of SOURCES) assert.match(text, new RegExp(`${esc(s.name)}\\n  UNVERIFIED: missing`));
 });
 
 test('starved: a source that throws is UNVERIFIED, not zero', async () => {
@@ -92,8 +93,7 @@ test('starved CLI: no credentials exits 1, names each source, prints no figures'
     encoding: 'utf8',
   });
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  for (const s of SOURCES)
-    assert.match(run.stdout, new RegExp(`${s.name.replace(/[()]/g, '\\$&')}: UNVERIFIED$`, 'm'));
+  for (const s of SOURCES) assert.match(run.stdout, new RegExp(`${esc(s.name)}: UNVERIFIED$`, 'm'));
   assert.doesNotMatch(run.stdout, /missing SUPABASE|missing SENTRY|missing POSTHOG/);
   assert.match(run.stdout, /missing RESEND_API_KEY, report NOT delivered/);
 });
