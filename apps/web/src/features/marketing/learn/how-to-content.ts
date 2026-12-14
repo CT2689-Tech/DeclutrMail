@@ -1988,6 +1988,7 @@ const HOW_TO_RELATED_HREFS: Record<HowToSlug, readonly string[]> = {
     '/how-to/delete-more-than-50-emails-gmail',
     '/how-to/recover-deleted-emails-gmail',
     '/vs/gmail',
+    '/vs/chuck',
     '/answers/how-undo-works-for-gmail-cleanup',
   ],
   'gmail-storage-full': [
