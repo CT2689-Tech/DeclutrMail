@@ -1,8 +1,10 @@
 # DeclutrMail agent conventions
 
-Every rule for this repo is in [CLAUDE.md](CLAUDE.md): read it first. This
-file adds the Paddle and observability details that agents without
-CLAUDE.md loaded still need.
+The rules for this repo are in [CLAUDE.md](CLAUDE.md): read it first. The
+incident-backed engineering rules it points to are in
+[docs/engineering-invariants.md](docs/engineering-invariants.md). This file
+adds the Paddle and observability details that agents without CLAUDE.md
+loaded still need.
 
 ## Paddle Billing
 
