@@ -610,34 +610,44 @@ export async function checkVercel() {
 
 export async function checkSentry() {
   const warnDaily = envNum('SENTRY_DAILY_EVENTS_WARN', 1_000);
-  const url = new URL(`https://sentry.io/api/0/organizations/${process.env.SENTRY_ORG}/stats_v2/`);
-  url.searchParams.set('field', 'sum(quantity)');
-  url.searchParams.set('groupBy', 'outcome');
-  url.searchParams.append('groupBy', 'reason');
-  url.searchParams.set('category', 'error');
-  // Without `project`, stats_v2 scopes to the caller's own project
-  // memberships. An organization auth token has none, so it got HTTP 200
-  // with zero groups on every run. -1 = every project the token can read
-  // (https://docs.sentry.io/api/organizations/retrieve-event-counts-for-an-organization-v2).
-  url.searchParams.set('project', '-1');
-  // `1d` starts at the previous UTC midnight, so interval=1d covers ~42h.
-  // `24h` with hourly buckets is a rolling day; totals still sum the window.
-  url.searchParams.set('interval', '1h');
-  url.searchParams.set('statsPeriod', '24h');
-  const res = await httpJson(url.toString(), {
-    headers: { Authorization: `Bearer ${process.env.SENTRY_AUTH_TOKEN}` },
-  });
-  const groups = res?.groups;
-  if (!Array.isArray(groups)) throw new Error('Invalid Sentry outcome aggregate');
-  // An empty payload is NOT a healthy day. Reading zero groups as "0
-  // accepted, all clear" would make an auth failure, a renamed field or
-  // a changed statsPeriod indistinguishable from a quiet mailbox — the
-  // check would pass hardest exactly when it could see least. Prove the
-  // input was readable before asserting anything about its contents.
+  const readGroups = async (statsPeriod, interval) => {
+    const url = new URL(
+      `https://sentry.io/api/0/organizations/${process.env.SENTRY_ORG}/stats_v2/`,
+    );
+    url.searchParams.set('field', 'sum(quantity)');
+    url.searchParams.set('groupBy', 'outcome');
+    url.searchParams.append('groupBy', 'reason');
+    url.searchParams.set('category', 'error');
+    // -1 = every project the token can read, instead of only the caller's own
+    // memberships (https://docs.sentry.io/api/organizations/retrieve-event-counts-for-an-organization-v2).
+    url.searchParams.set('project', '-1');
+    // `1d` starts at the previous UTC midnight, so interval=1d covers ~42h.
+    // `24h` with hourly buckets is a rolling day; totals still sum the window.
+    url.searchParams.set('interval', interval);
+    url.searchParams.set('statsPeriod', statsPeriod);
+    const res = await httpJson(url.toString(), {
+      headers: { Authorization: `Bearer ${process.env.SENTRY_AUTH_TOKEN}` },
+    });
+    if (!Array.isArray(res?.groups)) throw new Error('Invalid Sentry outcome aggregate');
+    return res.groups;
+  };
+  let groups = await readGroups('24h', '1h');
+  let quietNote = '';
+  // stats_v2 answers 200 with no groups both when nothing happened and when
+  // the token can see nothing, and the two must not share an answer: a quiet
+  // day is OK, a blind token is not. A longer window tells them apart. Events
+  // in the last 30 days prove the token can read this org, so the empty day is
+  // a measured zero; no events in 30 days means we cannot tell, so UNVERIFIED.
+  // (2026-12-14: this row went red on 24h-empty while a 7-day read of the same
+  // token returned groups.)
+  if (groups.length === 0 && (await readGroups('30d', '1d')).length > 0) {
+    groups = [{ by: { outcome: 'accepted' }, totals: { 'sum(quantity)': 0 } }];
+    quietNote = ' (none in 24h; token verified against 30 days)';
+  }
   if (groups.length === 0) {
     return {
       status: 'UNVERIFIED',
-      detail: 'stats_v2 returned no outcome groups — Sentry quota NOT verified',
+      detail: 'stats_v2 returned no outcome groups for 24h or 30d — Sentry quota NOT verified',
     };
   }
 
@@ -726,7 +736,7 @@ export async function checkSentry() {
     },
     {
       status: volume.status,
-      text: `${fmtInt(accepted)} accepted errors last 24h (warn ${fmtInt(warnDaily)})`,
+      text: `${fmtInt(accepted)} accepted errors last 24h${quietNote} (warn ${fmtInt(warnDaily)})`,
       value: accepted,
     },
     {

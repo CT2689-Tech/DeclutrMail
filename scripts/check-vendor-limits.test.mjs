@@ -469,6 +469,30 @@ test('readable zero Sentry loss differs from an empty unavailable response', asy
   assert.equal((await sentryRow([])).status, 'UNVERIFIED');
 });
 
+test('Sentry: no events in 24h but events in 30d is a measured quiet day, not UNVERIFIED', async () => {
+  const row = await withFetch(
+    {
+      'https://sentry.io/api/0/': (_n, { url }) =>
+        new URL(url).searchParams.get('statsPeriod') === '24h'
+          ? { groups: [] }
+          : { groups: [outcome('accepted', 40)] },
+    },
+    SENTRY,
+    () => checkSentry(),
+  );
+  assert.equal(row.status, 'OK');
+  assert.match(row.detail, /none in 24h; token verified against 30 days/);
+  assert.equal(row.usage.accepted_errors_24h, 0);
+});
+
+test('Sentry: empty in both windows stays UNVERIFIED (a blind token cannot pass)', async () => {
+  const row = await withFetch({ 'https://sentry.io/api/0/': { groups: [] } }, SENTRY, () =>
+    checkSentry(),
+  );
+  assert.equal(row.status, 'UNVERIFIED');
+  assert.match(row.detail, /24h or 30d/);
+});
+
 test('Sentry asks for every project, not only the token holder’s memberships', async () => {
   let asked;
   await withFetch(
