@@ -126,9 +126,9 @@ out of bulk and automatic actions. The rest are in the same file.
 5. Your judgment.
 
 When prose and code disagree, the code wins; fix the prose. D-numbers are
-retired: never add or cite one. `docs/execution/Implementation-Plan.md`,
-`IMPLEMENTATION-LOG.md`, `MISTAKES.md`, `LEARNINGS.md` and
-`FOUNDER-FOLLOWUPS.md` are frozen history, not rules.
+retired: never add or cite one. The old plan, implementation log and root
+logs were removed on 2026-12-13; they stay in Git history, are never rules,
+and a `D123` in a code comment points at them.
 
 ---
 
