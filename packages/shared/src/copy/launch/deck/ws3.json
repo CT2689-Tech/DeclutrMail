@@ -418,7 +418,7 @@
   "ws3.llms.keyFacts": [
     "What it does: groups Gmail by sender; for each sender you choose Keep, Archive, Unsubscribe, Later or Delete. Archive, Later and Delete show a preview first and can be undone from Activity for 30 days. A delivered unsubscribe request can’t be recalled.",
     "Email providers: Gmail and Google Workspace only for now.",
-    "Gmail permission: gmail.modify only, one restricted permission. We never fetch or store full email contents; we store only the Gmail details listed at https://declutrmail.com/security.",
+    "Gmail permission: gmail.modify only, one restricted permission. We never fetch or store full email contents; we store only the Gmail details listed on [the security page](https://declutrmail.com/security).",
     "AI: off until the user allows it in the app, and can be turned off in Settings → AI. With it on, suggestion explanations (every plan) can send Anthropic the sender’s name, domain, suggested choice and the numbers behind it, and the {BRIEF_NAME} ({proName}) can send sender, subject line and preview snippet. Without it, explanations are written from rules. Never full email contents.",
     "Verification: Google OAuth verification approved {OAUTH_DATE}, and CASA Tier 2 assessed by TAC Security (letter of validation submitted {CASA_LOV_DATE}); brand verification approved {BRAND_DATE}.",
     "Pricing: see the pricing section below (generated from the same source checkout uses).",

@@ -26,3 +26,17 @@ export const TOOL_ASKS = [
   'Undo an Archive, Later or Delete.',
   'Protect a sender, so cleanups skip it.',
 ] as const;
+
+/** The connector's tool names, in `tools/list` order; the contract test pins them. */
+export const TOOL_NAMES = [
+  'list_mailboxes',
+  'list_senders',
+  'get_sender',
+  'get_usage',
+  'preview_cleanup',
+  'apply_cleanup',
+  'get_action_status',
+  'list_recent_actions',
+  'undo',
+  'protect_sender',
+] as const;
