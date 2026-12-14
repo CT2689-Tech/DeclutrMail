@@ -9,11 +9,6 @@ storybook-static
 pnpm-lock.yaml
 *.min.js
 *.min.css
-docs/execution/Implementation-Plan.md
-
-# Vendored screen mocks. They are single-line design exports; Prettier
-# would reflow them and they would no longer match the source files.
-docs/design/screens/
 
 # Byte-identical copy of the drop2-r24 checker. Formatting would change the file.
 scripts/check-no-index-copy.mjs
@@ -25,22 +20,10 @@ scripts/check-no-index-copy.mjs
 packages/db/migrations/**
 
 # Curated policy / log documents — founder-edited, not auto-formatted.
-# See CLAUDE.md §11 (LEARNINGS / MISTAKES / FOUNDER-FOLLOWUPS lifecycle).
-# IMPLEMENTATION-LOG.md and .impl-log/ are frozen history (D-decisions
-# retired 2026-11-17); left unformatted so they stay byte-identical.
+# docs/log/ entries put fields directly under the heading, which
+# prettier --check rejects.
 CLAUDE.md
-LEARNINGS.md
-MISTAKES.md
-FOUNDER-FOLLOWUPS.md
-# The same three logs, one file per entry. The §11 entry format puts fields
-# directly under the heading, which prettier --check rejects.
 docs/log/
-IMPLEMENTATION-LOG.md
 README.md
 .github/pull_request_template.md
 .claude/agents/**/*.md
-
-# Frozen implementation-log fragments. Markdown emphasis rules would eat
-# identifiers in evidence paths (prettier turned `__tests__` into
-# `**tests**` here on 2026-08-19).
-.impl-log/
