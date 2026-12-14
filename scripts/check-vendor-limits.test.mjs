@@ -133,10 +133,12 @@ test('a malformed entry is refused and names its line', () => {
 });
 
 function cli(listPath, env = {}) {
-  // No vendor credentials: every vendor is UNCONFIGURED, so no network.
+  // No vendor credentials: with the local opt-out every vendor is
+  // UNCONFIGURED, so no network. Starve tests override it to see the CI default.
   return spawnSync(process.execPath, ['scripts/check-vendor-limits.mjs'], {
     env: {
       PATH: process.env.PATH,
+      VENDOR_LIMITS_ALLOW_UNCONFIGURED: 'true',
       ...(listPath ? { KNOWN_VENDOR_ISSUES_FILE: listPath } : {}),
       ...env,
     },
@@ -464,7 +466,81 @@ test('readable zero Sentry loss differs from an empty unavailable response', asy
   const zero = await sentryRow([outcome('accepted', 0)]);
   assert.equal(zero.status, 'OK');
   assert.ok(Object.values(zero.usage).every((n) => n === 0));
-  assert.equal((await sentryRow([])).status, 'ERROR');
+  assert.equal((await sentryRow([])).status, 'UNVERIFIED');
+});
+
+test('Sentry asks for every project, not only the token holder’s memberships', async () => {
+  let asked;
+  await withFetch(
+    {
+      'https://sentry.io/api/0/': (_n, { url }) => {
+        asked = new URL(url);
+        return { groups: [outcome('accepted', 1)] };
+      },
+    },
+    SENTRY,
+    () => checkSentry(),
+  );
+  assert.equal(asked.searchParams.get('project'), '-1');
+});
+
+// Negative controls (CLAUDE.md 8.4): starve each vendor source and prove the
+// run fails closed, by vendor name, instead of passing or going generic red.
+test('starved: a missing credential is UNVERIFIED by vendor, not skipped', async () => {
+  const saved = process.env.SENTRY_AUTH_TOKEN;
+  delete process.env.SENTRY_AUTH_TOKEN;
+  delete process.env.VENDOR_LIMITS_ALLOW_UNCONFIGURED;
+  try {
+    const row = await runVendor({
+      name: 'Sentry',
+      requires: ['SENTRY_AUTH_TOKEN', 'SENTRY_ORG'],
+      check: checkSentry,
+    });
+    assert.equal(row.status, 'UNVERIFIED');
+    assert.match(row.detail, /missing SENTRY_AUTH_TOKEN.*NOT verified/);
+  } finally {
+    if (saved !== undefined) process.env.SENTRY_AUTH_TOKEN = saved;
+  }
+});
+
+test('starved: a rejected credential (401, 403) is UNVERIFIED, not a generic ERROR', async () => {
+  for (const code of [401, 403]) {
+    const realFetch = globalThis.fetch;
+    const saved = { ...process.env };
+    Object.assign(process.env, SENTRY);
+    globalThis.fetch = async () => new Response('{"detail":"nope"}', { status: code });
+    try {
+      const row = await runVendor({
+        name: 'Sentry',
+        requires: ['SENTRY_ORG', 'SENTRY_AUTH_TOKEN'],
+        check: checkSentry,
+      });
+      assert.equal(row.status, 'UNVERIFIED');
+      assert.match(row.detail, new RegExp(`credential rejected \\(HTTP ${code}\\).*NOT verified`));
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const k of Object.keys(SENTRY)) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    }
+  }
+});
+
+test('starved CLI: with no credentials the run is red and names every vendor', () => {
+  const run = cli(undefined, { VENDOR_LIMITS_ALLOW_UNCONFIGURED: '' });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  for (const vendor of ['Anthropic', 'Sentry', 'PostHog', 'Supabase \\(DB size\\)'])
+    assert.match(run.stdout, new RegExp(`${vendor} \\(UNVERIFIED\\)`), vendor);
+});
+
+test('an UNVERIFIED vendor can be acknowledged for a bounded time, and the ack expires', () => {
+  const row = { name: 'Anthropic', status: 'UNVERIFIED', detail: 'credential rejected (HTTP 401)' };
+  const list = parse(
+    `${LIST}Anthropic\tUNVERIFIED\tcredential rejected\t-\t2026-10-26\tadmin key pending\n`,
+  );
+  assert.equal(triage([row], list, { today: '2026-10-20' }).failing.length, 0);
+  assert.equal(triage([row], list, { today: '2026-10-27' }).failing.length, 1);
 });
 
 test('a Sentry acknowledgment holds up to its ceiling and not past it', async () => {

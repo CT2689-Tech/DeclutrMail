@@ -149,7 +149,7 @@ test('missing production monitoring credentials fail, while non-payment sandbox 
     check: checkPaddle,
   };
   for (const [PADDLE_ENV, status] of [
-    ['production', 'ERROR'],
+    ['production', 'UNVERIFIED'],
     ['sandbox', 'UNCONFIGURED'],
   ]) {
     const result = await withProvider(

@@ -6,7 +6,7 @@
 #
 # One tab-separated line per cause:
 #   vendor (exactly as the run table names it)
-#   status (WARN|BREACH|ERROR)
+#   status (WARN|BREACH|ERROR|UNVERIFIED)
 #   cause_contains (text the cause must contain: the one you looked at.
 #     Text that also matches another cause in the vendor's row, failing or
 #     not, holds neither.)
@@ -26,4 +26,5 @@
 #
 # This repository is public: notes say what is known and who owns it,
 # nothing secret.
-Anthropic	ERROR	The Admin API requires an Admin API key	-	2026-10-26	no Admin API key, so LLM spend is unreadable here (FOUNDER-FOLLOWUPS 2026-08-29); LLM refusals page through #779 (verified configured 2026-09-27)
+Anthropic	UNVERIFIED	credential rejected	-	2027-01-12	key is not an admin key (401), so LLM spend is unreadable here; founder is creating an Anthropic admin key; LLM refusals page through #779
+Paddle (webhooks)	UNVERIFIED	missing PADDLE_WATCHDOG_API_KEY	-	2027-01-12	watchdog key not created yet, so live webhook health is unwatched by this check; founder is creating a notification_setting.read key
