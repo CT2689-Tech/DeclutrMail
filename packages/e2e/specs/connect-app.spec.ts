@@ -79,7 +79,7 @@ test('a signed-out person signs in, approves, and can disconnect the app in Sett
     );
     await expect(page.getByText(new URL(app.redirectUri).host)).toBeVisible();
     await expect(page.getByRole('listitem')).toContainText([
-      'See your senders and subject lines',
+      'See your senders, their subject lines, and what is held in Later',
       'with your confirmation',
     ]);
 
@@ -119,7 +119,9 @@ test('Deny tells the app access_denied and connects nothing', async ({ page }) =
     await signIn(page);
     await page.goto(authorizeUrl(app, pkce().challenge, 'deny-journey', 'read'));
     // Only the requested scope is listed.
-    await expect(page.getByText('See your senders and subject lines')).toBeVisible();
+    await expect(
+      page.getByText('See your senders, their subject lines, and what is held in Later'),
+    ).toBeVisible();
     await expect(page.getByText('with your confirmation')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Deny' }).click();
