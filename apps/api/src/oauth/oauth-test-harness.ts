@@ -42,7 +42,9 @@ import { McpToolsService } from '../mcp/mcp-tools.service.js';
 import { SecurityEventsService } from '../security-events/security-events.service.js';
 import { SendersPolicyService } from '../senders/senders-policy.service.js';
 import { SendersReadService } from '../senders/senders.read-service.js';
+import { SnoozedReadService } from '../senders/snoozed.read-service.js';
 import { SyncService } from '../sync/sync.service.js';
+import { TriageReadService } from '../triage/triage.read-service.js';
 import { UndoService } from '../undo/undo.service.js';
 import { OAuthConsentController } from './oauth-consent.controller.js';
 import { OAuthConsentService } from './oauth-consent.service.js';
@@ -188,6 +190,8 @@ export async function createOAuthTestApp(
       { provide: SyncService, useValue: sync },
       { provide: SendersReadService, useValue: new SendersReadService(db) },
       { provide: SendersPolicyService, useValue: new SendersPolicyService(db) },
+      { provide: TriageReadService, useValue: new TriageReadService(db) },
+      { provide: SnoozedReadService, useValue: new SnoozedReadService(db) },
       { provide: UndoService, useValue: new UndoService(db) },
       {
         provide: TOKEN_BUCKET_STORE,

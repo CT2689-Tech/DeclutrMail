@@ -4,7 +4,7 @@
 // buttons). Must stay prerenderable — no per-request reads.
 //
 // CONTENT CONTRACT (CLAUDE.md Tier 1b):
-// - "What you can ask" is the `ask` text of the ten tools in
+// - "What you can ask" is the `ask` text of the tools in
 //   apps/api/src/mcp/mcp-tool-contract.ts; page.test.tsx reads that file
 //   and fails if the two drift.
 // - The safety block restates docs/spec/mcp-connector.md §3–§4 and the

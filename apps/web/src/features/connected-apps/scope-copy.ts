@@ -11,7 +11,7 @@ import type { ConnectorScope } from '@declutrmail/shared/contracts';
  * DeclutrMail; protecting a sender and undoing a change do not.
  */
 export const SCOPE_LABEL: Record<ConnectorScope, string> = {
-  read: 'See your senders and subject lines',
+  read: 'See your senders, their subject lines, and what is held in Later',
   cleanup:
     'Keep, Archive, Unsubscribe, Later or Delete, with your confirmation. Protect senders and undo changes without asking.',
 };

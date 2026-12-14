@@ -64,6 +64,8 @@ export const MCP_VERBS = ['keep', 'archive', 'unsubscribe', 'later', 'delete'] a
 export const MCP_OLDER_THAN_DAYS = [30, 90, 180, 365] as const;
 export const MCP_GMAIL_TABS = ['primary', 'promotions', 'social', 'updates', 'forums'] as const;
 export const MCP_SENDERS_MAX = 1000;
+/** The web Triage queue's own ceiling (`TriageController.QUEUE_HARD_MAX`, D30). */
+export const MCP_TRIAGE_QUEUE_MAX = 12;
 
 const inputs = {
   list_mailboxes: z.object({}).strict(),
@@ -129,6 +131,13 @@ const inputs = {
     .strict(),
   undo: z.object({ mailbox: mailboxArg, undo_token: uuid() }).strict(),
   protect_sender: z.object({ mailbox: mailboxArg, sender_id: uuid() }).strict(),
+  list_triage_queue: z
+    .object({
+      mailbox: mailboxArg,
+      limit: z.number().int().min(1).max(MCP_TRIAGE_QUEUE_MAX).optional().describe('Default: 12.'),
+    })
+    .strict(),
+  list_later: z.object({ mailbox: mailboxArg }).strict(),
 } as const;
 
 /* ─────────────────────────────── outputs ────────────────────────────── */
@@ -328,6 +337,47 @@ const outputs = {
     protected: tag(z.literal(true), 'choices-rules-and-suggestions'),
     changed: tag(z.boolean(), 'choices-rules-and-suggestions'),
   }),
+  list_triage_queue: z.object({
+    mailbox: mailboxOut(),
+    ...freshness,
+    senders: z.array(
+      senderRow.omit({ first_seen_at: true, last_seen_at: true }).extend({
+        last_seen_at: tag(iso().nullable(), 'sender-profile-and-stats'),
+        unread_inbox_count: tag(z.number().int(), 'sender-profile-and-stats'),
+        /** What DeclutrMail's own review suggests for this sender. A suggestion, never an action. */
+        suggested_verb: tag(
+          z.enum(['keep', 'archive', 'unsubscribe', 'later']),
+          'choices-rules-and-suggestions',
+        ),
+        /** 0–1. */
+        suggestion_confidence: tag(z.number(), 'choices-rules-and-suggestions'),
+        suggested_at: tag(iso(), 'choices-rules-and-suggestions'),
+        /** True when the suggestion is past its refresh time and may no longer fit. */
+        suggestion_stale: tag(z.boolean(), 'choices-rules-and-suggestions'),
+      }),
+    ),
+  }),
+  list_later: z.object({
+    mailbox: mailboxOut(),
+    senders: z.array(
+      z.object({
+        sender_id: tag(z.string(), 'sender-identity'),
+        name: tag(z.string(), 'sender-identity'),
+        address: tag(z.string(), 'sender-identity'),
+        domain: tag(z.string(), 'sender-identity'),
+        /** Emails now held in Later for this sender; null until Later's Gmail label is known. */
+        later_count: tag(z.number().int().nullable(), 'sender-profile-and-stats'),
+        /** When the email returns to the inbox. */
+        wake_at: tag(iso(), 'choices-rules-and-suggestions'),
+        set_at: tag(iso().nullable(), 'choices-rules-and-suggestions'),
+        return_status: tag(
+          z.enum(['scheduled', 'returning', 'retrying', 'missed']),
+          'choices-rules-and-suggestions',
+        ),
+        last_return_attempt_at: tag(iso().nullable(), 'choices-rules-and-suggestions'),
+      }),
+    ),
+  }),
 } as const;
 
 /* ──────────────────────────────── tools ─────────────────────────────── */
@@ -374,7 +424,7 @@ function spec<N extends McpToolName>(
   return { name, ...rest, input: inputs[name], output: outputs[name] };
 }
 
-/** The ten tools, in the order `tools/list` returns them. */
+/** The tools, in the order `tools/list` returns them. */
 export const MCP_TOOLS = {
   list_mailboxes: spec('list_mailboxes', {
     title: 'List Gmail accounts',
@@ -479,6 +529,24 @@ export const MCP_TOOLS = {
       idempotentHint: true,
       openWorldHint: false,
     },
+  }),
+  list_triage_queue: spec('list_triage_queue', {
+    title: 'List senders to review',
+    ask: 'Show the senders DeclutrMail suggests reviewing today, with what it suggests for each.',
+    description:
+      "DeclutrMail's daily review queue: up to 12 senders, each with counts, read rate, Protected state and DeclutrMail's own suggestion (Keep, Archive, Unsubscribe or Later) with its confidence. A suggestion is not an action and changes nothing; to act, call preview_cleanup. Protected senders are listed but cleanups skip them.",
+    scope: 'read',
+    budget: 'read',
+    annotations: READ_ONLY,
+  }),
+  list_later: spec('list_later', {
+    title: 'List senders in Later',
+    ask: 'See which senders are in Later and when their email returns to the inbox.',
+    description:
+      'Senders whose email is held in Later: how many emails, when they return to the inbox, and whether a return is late or retrying. Soonest return first. To put a sender in Later, call preview_cleanup with verb later and a wake_at.',
+    scope: 'read',
+    budget: 'read',
+    annotations: READ_ONLY,
   }),
 } as const satisfies { [N in McpToolName]: McpToolSpec<N> };
 

@@ -25,8 +25,10 @@ import {
 import { SendersPolicyService } from '../senders/senders-policy.service.js';
 import { encodeCursorKey, takePage } from '../senders/senders.controller.js';
 import { SendersReadService } from '../senders/senders.read-service.js';
+import { SnoozedReadService } from '../senders/snoozed.read-service.js';
 import type { SenderFacts } from '../senders/senders.types.js';
 import { SyncService } from '../sync/sync.service.js';
+import { TriageReadService } from '../triage/triage.read-service.js';
 import { revertDecision } from '../undo/revert-decision.js';
 import { UndoService } from '../undo/undo.service.js';
 import {
@@ -40,6 +42,7 @@ import { chatConfirmMessage } from './mcp-chat-confirm.js';
 import { webUrl } from './mcp-config.js';
 import {
   MCP_TOOLS,
+  MCP_TRIAGE_QUEUE_MAX,
   type McpToolInput,
   type McpToolName,
   type McpToolOutput,
@@ -68,7 +71,7 @@ type Handlers = {
 };
 
 /**
- * The ten tools (docs/spec/mcp-connector.md §2).
+ * The tools (docs/spec/mcp-connector.md §2).
  *
  * Each handler validates, calls the service the web app calls, and
  * shapes the answer — no mail logic of its own (ADR-0048). What leaves
@@ -88,6 +91,8 @@ export class McpToolsService {
     private readonly undo: UndoService,
     private readonly entitlements: EntitlementsService,
     private readonly previews: ActionPreviewsService,
+    private readonly triage: TriageReadService,
+    private readonly snoozed: SnoozedReadService,
     @Optional() @Inject(TOKEN_BUCKET_STORE) private readonly buckets: TokenBucketStore | null,
     @Optional() @Inject(PRODUCT_EVENTS) private readonly productEvents?: ProductEventsPort,
   ) {}
@@ -434,6 +439,64 @@ export class McpToolsService {
         sender_id: result.senderId,
         protected: true,
         changed: result.changed,
+      };
+    },
+
+    list_triage_queue: async (principal, args) => {
+      const mailbox = await this.resolveMailbox(principal, args.mailbox);
+      const [rows, freshness] = await Promise.all([
+        // The web route's own clamp lives in its controller, so it is
+        // applied here too: the schema's maximum is the same number.
+        this.triage.listQueue({
+          mailboxAccountId: mailbox.id,
+          limit: Math.min(args.limit ?? MCP_TRIAGE_QUEUE_MAX, MCP_TRIAGE_QUEUE_MAX),
+        }),
+        this.freshness(mailbox.id),
+      ]);
+      return {
+        mailbox: mailbox.email,
+        ...freshness,
+        // Never `reasoning` or `signals`: the first is prose a model wrote
+        // about the sender, and neither is in the contract (ADR-0048 rule 3).
+        senders: rows.map((row) => ({
+          id: row.senderId,
+          name: row.senderName.trim() || row.senderEmail,
+          address: row.senderEmail,
+          domain: row.senderDomain,
+          gmail_tab: row.gmailCategory,
+          total_received: row.totalAllTime,
+          inbox_count: row.inboxCount,
+          unread_inbox_count: row.unreadInboxCount,
+          last_seen_at: row.lastSeenAt,
+          read_rate: row.readRate,
+          protected: row.protectionReason !== null,
+          unsubscribe_method: row.unsubscribeMethod ?? 'unknown',
+          suggested_verb: row.verdict,
+          suggestion_confidence: row.confidence,
+          suggested_at: row.scoredAt,
+          suggestion_stale: row.stale,
+        })),
+      };
+    },
+
+    list_later: async (principal, args) => {
+      const mailbox = await this.resolveMailbox(principal, args.mailbox);
+      // `reason` (the person's own note) is not returned: free text the
+      // contract has no dataset for.
+      const rows = await this.snoozed.list(mailbox.id);
+      return {
+        mailbox: mailbox.email,
+        senders: rows.map((row) => ({
+          sender_id: row.senderId,
+          name: row.displayName.trim() || row.email,
+          address: row.email,
+          domain: row.domain,
+          later_count: row.laterCount,
+          wake_at: row.snoozedUntil,
+          set_at: row.snoozedAt,
+          return_status: row.returnStatus,
+          last_return_attempt_at: row.lastReturnAttemptAt,
+        })),
       };
     },
   };

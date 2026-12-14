@@ -839,7 +839,7 @@ describe('OAuth authorization server', () => {
           .slice('data:'.length),
       );
       expect(body.id).toBe(7);
-      expect(body.result.tools).toHaveLength(10);
+      expect(body.result.tools).toHaveLength(12);
       await harness.db.delete(oauthGrants);
     });
 
