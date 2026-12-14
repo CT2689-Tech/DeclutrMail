@@ -1,0 +1,46 @@
+# Weekly numbers report: signups, connected mailboxes, syncs, actions,
+# errors, PostHog events. Emailed to the founder by Resend; the figures never
+# enter the (public) Actions log. Read-only: one SELECT of counts in a
+# read-only session, a Sentry stats read and a PostHog count query.
+# A source that cannot be read shows UNVERIFIED in the email and turns this
+# run red, so an empty week is never confused with a blind one.
+name: Weekly numbers report
+
+on:
+  schedule:
+    # Mondays 03:30 UTC (~9:00 IST).
+    - cron: '30 3 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-numbers-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install psql
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-client
+      - name: Send weekly numbers
+        env:
+          SUPABASE_SESSION_DSN: ${{ secrets.SUPABASE_SESSION_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          POSTHOG_HOST: ${{ secrets.POSTHOG_HOST }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          WEEKLY_REPORT_TO: ${{ vars.WEEKLY_REPORT_TO }}
+        run: node scripts/weekly-numbers-report.mjs

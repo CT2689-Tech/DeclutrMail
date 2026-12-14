@@ -18,15 +18,21 @@ import { budgetStatus } from './gcp-budget-status.mjs';
  *                  WARN_IS_FAILURE=true)
  *   BREACH       — >= 2x warn threshold, or a vendor-native hard signal
  *                  (PostHog quota-limited, GH Actions net spend > $0)
- *   UNCONFIGURED — required env var(s) absent; check skipped. The
- *                  script is useful from day 1 with partial creds and
- *                  gets better as the founder adds tokens.
+ *   UNVERIFIED   — we have NO reading from this vendor: its credential is
+ *                  missing, the vendor rejected it (HTTP 401/403), or it
+ *                  answered with nothing to judge (empty payload). Exits 1,
+ *                  named by vendor. Never graded OK: "could not look" is not
+ *                  "looked and fine". Acknowledge it in
+ *                  scripts/known-vendor-issues.tsv while a key is pending.
+ *   UNCONFIGURED — only with VENDOR_LIMITS_ALLOW_UNCONFIGURED=true (local
+ *                  runs with partial creds) or Paddle in sandbox. In CI a
+ *                  missing credential is UNVERIFIED, never skipped quietly.
  *   ERROR        — no value obtained: the vendor call failed (auth,
  *                  network, parse) or timed out twice in a row. Exits 1.
  *                  WARN/BREACH judge a value we HAVE; ERROR means we do
  *                  not have one, and must never be graded as a soft signal.
  *
- * Env vars (creds — missing => UNCONFIGURED for that vendor):
+ * Env vars (creds — missing => UNVERIFIED for that vendor):
  *   SUPABASE_SESSION_DSN                    DB size via psql
  *   GOOGLE_APPLICATION_CREDENTIALS +
  *     GCP_BILLING_ACCOUNT_ID                budget config via gcloud
@@ -103,6 +109,15 @@ function envNum(name, fallback) {
   return n;
 }
 
+/** An HTTP failure that keeps its status, so a rejected credential can be told from an outage. */
+class HttpError extends Error {
+  constructor(message, httpStatus) {
+    super(message);
+    this.name = 'HttpError';
+    this.httpStatus = httpStatus;
+  }
+}
+
 async function httpText(url, { headers = {}, method = 'GET', body, timeoutMs = TIMEOUT_MS } = {}) {
   const res = await fetch(url, {
     method,
@@ -112,7 +127,10 @@ async function httpText(url, { headers = {}, method = 'GET', body, timeoutMs = T
   });
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} from ${new URL(url).host}: ${text.slice(0, 200)}`);
+    throw new HttpError(
+      `HTTP ${res.status} from ${new URL(url).host}: ${text.slice(0, 200)}`,
+      res.status,
+    );
   }
   return text;
 }
@@ -129,7 +147,7 @@ function gauge(value, warnAt) {
 }
 
 /** Status severity order, for picking the worst of several gauges. */
-const RANK = { OK: 0, UNCONFIGURED: 0, WARN: 1, BREACH: 2, ERROR: 3 };
+const RANK = { OK: 0, UNCONFIGURED: 0, WARN: 1, BREACH: 2, UNVERIFIED: 3, ERROR: 3 };
 const worstStatus = (causes) =>
   causes.reduce((worst, c) => (RANK[c.status] > RANK[worst] ? c.status : worst), 'OK');
 
@@ -275,7 +293,8 @@ async function checkGcpBudgets() {
       },
     );
   });
-  if (stdout === null) return { status: 'UNCONFIGURED', detail: 'gcloud not on PATH' };
+  if (stdout === null)
+    return { status: 'UNVERIFIED', detail: 'gcloud not on PATH — value NOT verified' };
   const budgets = JSON.parse(stdout || '[]');
   const spend = await gcpSpend();
   return budgetStatus(budgets, spend);
@@ -289,7 +308,10 @@ export async function checkUpstash() {
   const headers = { Authorization: `Basic ${basic}` };
   const dbs = await httpJson('https://api.upstash.com/v2/redis/databases', { headers });
   if (!Array.isArray(dbs) || dbs.length === 0) {
-    return { status: 'ERROR', detail: 'no Redis databases visible to this API key' };
+    return {
+      status: 'UNVERIFIED',
+      detail: 'no Redis databases visible to this API key — value NOT verified',
+    };
   }
   // Lifecycle state FIRST — a budget-suspended DB reports 0 commands, so a
   // volume-only gauge reads it as "0% OK" while production drowns in
@@ -593,6 +615,11 @@ export async function checkSentry() {
   url.searchParams.set('groupBy', 'outcome');
   url.searchParams.append('groupBy', 'reason');
   url.searchParams.set('category', 'error');
+  // Without `project`, stats_v2 scopes to the caller's own project
+  // memberships. An organization auth token has none, so it got HTTP 200
+  // with zero groups on every run. -1 = every project the token can read
+  // (https://docs.sentry.io/api/organizations/retrieve-event-counts-for-an-organization-v2).
+  url.searchParams.set('project', '-1');
   // `1d` starts at the previous UTC midnight, so interval=1d covers ~42h.
   // `24h` with hourly buckets is a rolling day; totals still sum the window.
   url.searchParams.set('interval', '1h');
@@ -609,8 +636,8 @@ export async function checkSentry() {
   // input was readable before asserting anything about its contents.
   if (groups.length === 0) {
     return {
-      status: 'ERROR',
-      detail: 'stats_v2 returned no outcome groups — cannot assess Sentry quota',
+      status: 'UNVERIFIED',
+      detail: 'stats_v2 returned no outcome groups — Sentry quota NOT verified',
     };
   }
 
@@ -837,7 +864,10 @@ async function checkRazorpay() {
 async function checkGithubActions() {
   const account = process.env.GH_BILLING_ACCOUNT || process.env.GITHUB_REPOSITORY_OWNER;
   if (!account) {
-    return { status: 'UNCONFIGURED', detail: 'set GH_BILLING_ACCOUNT (auto in Actions)' };
+    return {
+      status: 'UNVERIFIED',
+      detail: 'set GH_BILLING_ACCOUNT (auto in Actions) — value NOT verified',
+    };
   }
   const included = envNum('GH_ACTIONS_INCLUDED_MINUTES', 2_000);
   const now = new Date();
@@ -970,15 +1000,25 @@ export async function runVendor(vendor) {
     return {
       name: vendor.name,
       status:
-        vendor.requiredInProduction && process.env.PADDLE_ENV === 'production'
-          ? 'ERROR'
-          : 'UNCONFIGURED',
-      detail: `missing ${missing.join(', ')}`,
+        process.env.VENDOR_LIMITS_ALLOW_UNCONFIGURED === 'true' ||
+        (vendor.requiredInProduction && process.env.PADDLE_ENV !== 'production')
+          ? 'UNCONFIGURED'
+          : 'UNVERIFIED',
+      detail: `missing ${missing.join(', ')} — value NOT verified`,
     };
   }
   try {
     return { name: vendor.name, ...(await vendor.check()) };
   } catch (err) {
+    if ([401, 403].includes(err?.httpStatus)) {
+      // The vendor answered, and refused our credential: we have no reading,
+      // and the fix is a key, not a retry.
+      return {
+        name: vendor.name,
+        status: 'UNVERIFIED',
+        detail: `credential rejected (HTTP ${err.httpStatus}), value NOT verified: ${String(err.message).slice(0, 240)}`,
+      };
+    }
     if (!isTimeout(err)) {
       // A genuine config/auth/parse failure. Loud, immediately.
       return errorRow(vendor.name, String(err?.message ?? err).slice(0, 300), err);
@@ -1031,7 +1071,7 @@ export async function runVendor(vendor) {
 
 // ---------------------------------------------------------- known issues
 
-const FAILING_STATUSES = ['WARN', 'BREACH', 'ERROR'];
+const FAILING_STATUSES = ['WARN', 'BREACH', 'ERROR', 'UNVERIFIED'];
 /** Longest an acknowledgment may run: long enough to fix, short enough to re-read. */
 const MAX_ACK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1066,7 +1106,7 @@ export function parseKnownIssues(text, vendorNames, { today }) {
       extra.length === 0;
     if (!valid)
       throw new Error(
-        `line ${i + 1}: expected vendor<TAB>WARN|BREACH|ERROR<TAB>cause_contains<TAB>up_to (a number, or - for a cause with no measured value)<TAB>acknowledged_until (YYYY-MM-DD)<TAB>note, naming a vendor this script checks`,
+        `line ${i + 1}: expected vendor<TAB>WARN|BREACH|ERROR|UNVERIFIED<TAB>cause_contains<TAB>up_to (a number, or - for a cause with no measured value)<TAB>acknowledged_until (YYYY-MM-DD)<TAB>note, naming a vendor this script checks`,
       );
     if (until > latest)
       throw new Error(
@@ -1080,7 +1120,10 @@ export function parseKnownIssues(text, vendorNames, { today }) {
 }
 
 const fails = (status, warnIsFailure) =>
-  status === 'BREACH' || status === 'ERROR' || (warnIsFailure && status === 'WARN');
+  status === 'BREACH' ||
+  status === 'ERROR' ||
+  status === 'UNVERIFIED' ||
+  (warnIsFailure && status === 'WARN');
 
 /**
  * The failing causes behind a failing row. A check that joins independent
@@ -1169,6 +1212,7 @@ const STATUS_ICON = {
   WARN: '🟡',
   BREACH: '🔴',
   ERROR: '🔴',
+  UNVERIFIED: '🟠',
   UNCONFIGURED: '⚪',
 };
 

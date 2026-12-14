@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const PREFIX = 'custom.googleapis.com/declutrmail/infra/';
-export const STATUS = { OK: 0, WARN: 1, BREACH: 2, ERROR: 3, UNCONFIGURED: 4 };
+export const STATUS = { OK: 0, WARN: 1, BREACH: 2, ERROR: 3, UNCONFIGURED: 4, UNVERIFIED: 5 };
 export const METRICS = {
   cost_mtd_usd: {
     unit: 'USD',
@@ -17,7 +17,8 @@ export const METRICS = {
   usage: { unit: '1', description: 'Resource consumption; measure label defines unit and period.' },
   status: {
     unit: '1',
-    description: '0 OK, 1 warning, 2 breach, 3 read error, 4 unconfigured. Not application uptime.',
+    description:
+      '0 OK, 1 warning, 2 breach, 3 read error, 4 unconfigured, 5 unverified (no reading). Not application uptime.',
   },
   observed_at: { unit: 's{timestamp}', description: 'Vendor observation time in Unix seconds.' },
   collector_completed: {
@@ -79,7 +80,7 @@ export function timeSeries(snapshot, project) {
   }
   for (const r of snapshot.vendors) {
     if (!Object.hasOwn(STATUS, r.status)) throw new Error('Unknown vendor status');
-    const usable = !['ERROR', 'UNCONFIGURED'].includes(r.status);
+    const usable = !['ERROR', 'UNCONFIGURED', 'UNVERIFIED'].includes(r.status);
     point('status', r.name, 'status', STATUS[r.status]);
     point('observed_at', r.name, 'unix_seconds', Date.parse(timestamp) / 1000);
     const cost = usable && r.costMtdUsd != null;
