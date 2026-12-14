@@ -215,8 +215,9 @@ async function main() {
   const sections = await Promise.all(SOURCES.map((s) => collect(s, env)));
   const report = formatReport(sections, date);
   let failed = sections.some((s) => s.error);
-  // Section status only; figures stay out of the public log.
-  for (const s of sections) console.log(`${s.name}: ${s.error ? `UNVERIFIED (${s.error})` : 'OK'}`);
+  // Status only. Figures AND error text (psql stderr can name a host) stay out
+  // of the public log; the detail goes into the private email.
+  for (const s of sections) console.log(`${s.name}: ${s.error ? 'UNVERIFIED' : 'OK'}`);
   if (env.WEEKLY_REPORT_DRY_RUN === 'true') process.stdout.write(`\n${report}`);
   else {
     try {

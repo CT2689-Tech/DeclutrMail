@@ -93,6 +93,7 @@ test('starved CLI: no credentials exits 1, names each source, prints no figures'
   });
   assert.equal(run.status, 1, run.stdout + run.stderr);
   for (const s of SOURCES)
-    assert.match(run.stdout, new RegExp(`${s.name.replace(/[()]/g, '\\$&')}: UNVERIFIED`));
+    assert.match(run.stdout, new RegExp(`${s.name.replace(/[()]/g, '\\$&')}: UNVERIFIED$`, 'm'));
+  assert.doesNotMatch(run.stdout, /missing SUPABASE|missing SENTRY|missing POSTHOG/);
   assert.match(run.stdout, /missing RESEND_API_KEY, report NOT delivered/);
 });
