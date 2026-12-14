@@ -64,7 +64,7 @@ one the web app already enforces. Six rules bind it:
    per-action confirmation, which the Google clause above requires.
 3. **Minimum fields.** Tool results carry sender name, address and
    domain, counts, dates, Gmail tab, read rate, Protected state,
-   unsubscribe method, and subject lines. Never snippets. Every field a
+   unsubscribe method, and subject lines. Since 2026-12-14 also DeclutrMail's suggested verb for a sender (with confidence and age) and Later wake times, both already in the `choices-rules-and-suggestions` dataset. Never snippets, and never the suggestion's reasoning text or the person's Later note. Every field a
    tool returns maps to a dataset in `gmail-data-inventory.ts` marked
    with a new export format, `ai-assistant`. Adding a field to a tool
    result updates the registry in the same change, the rule the Gmail

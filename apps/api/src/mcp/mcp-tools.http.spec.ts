@@ -66,10 +66,10 @@ describe('MCP tools — transport and the read-only tools', () => {
     await harness.close();
   });
 
-  it('lists exactly the ten tools, each with a title and annotations', async () => {
+  it('lists exactly the twelve tools, each with a title and annotations', async () => {
     const tools = await mcp.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(MCP_TOOL_NAMES);
-    expect(tools).toHaveLength(10);
+    expect(tools).toHaveLength(12);
     for (const tool of tools) {
       expect(tool.title, String(tool.name)).toBeTruthy();
       expect(tool.annotations, String(tool.name)).toBeTruthy();
@@ -260,7 +260,7 @@ describe('MCP tools — transport and the read-only tools', () => {
     const tools = await send('tools/list', {});
     expect(tools.status).toBe(200);
     const listed = (await tools.json()) as { result: { tools: unknown[] } };
-    expect(listed.result.tools).toHaveLength(10);
+    expect(listed.result.tools).toHaveLength(12);
 
     const listen = await send('subscriptions/listen', {
       notifications: { toolsListChanged: true },

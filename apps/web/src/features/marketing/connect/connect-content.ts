@@ -25,6 +25,8 @@ export const TOOL_ASKS = [
   'List recent changes that can still be undone.',
   'Undo an Archive, Later or Delete.',
   'Protect a sender, so cleanups skip it.',
+  'Show the senders DeclutrMail suggests reviewing today, with what it suggests for each.',
+  'See which senders are in Later and when their email returns to the inbox.',
 ] as const;
 
 /** The connector's tool names, in `tools/list` order; the contract test pins them. */
@@ -39,4 +41,6 @@ export const TOOL_NAMES = [
   'list_recent_actions',
   'undo',
   'protect_sender',
+  'list_triage_queue',
+  'list_later',
 ] as const;

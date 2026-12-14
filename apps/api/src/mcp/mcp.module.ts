@@ -6,6 +6,7 @@ import { EntitlementsModule } from '../common/entitlements/entitlements.module.j
 import { MailboxAccountsModule } from '../mailboxes/mailbox-accounts.module.js';
 import { SendersModule } from '../senders/senders.module.js';
 import { SyncModule } from '../sync/sync.module.js';
+import { TriageModule } from '../triage/triage.module.js';
 import { UndoModule } from '../undo/undo.module.js';
 import { ActionPreviewsController } from './action-previews.controller.js';
 import { ActionPreviewsService } from './action-previews.service.js';
@@ -18,7 +19,7 @@ import { McpToolsService } from './mcp-tools.service.js';
 /**
  * McpModule — the connector (ADR-0048, docs/spec/mcp-connector.md).
  *
- *   `/mcp`                  the ten tools, behind a bearer token
+ *   `/mcp`                  the connector's tools, behind a bearer token
  *   `/api/action-previews`  the confirm page's API, behind the session
  *
  * The connector is a second client of the action pipeline: it imports
@@ -36,6 +37,7 @@ import { McpToolsService } from './mcp-tools.service.js';
     MailboxAccountsModule,
     SendersModule,
     SyncModule,
+    TriageModule,
     UndoModule,
   ],
   controllers: [McpController, ActionPreviewsController],

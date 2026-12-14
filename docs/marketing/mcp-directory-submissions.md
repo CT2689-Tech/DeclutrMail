@@ -21,23 +21,23 @@ Nothing here has been submitted.
 
 ## 1. Shared facts
 
-| Field                     | Value                                                                                                                                        | Source                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Server URL                | `https://api.declutrmail.com/mcp`                                                                                                            | `docs/runbooks/mcp-connector.md`                                         |
-| Transport                 | Streamable HTTP                                                                                                                              | spec §2                                                                  |
-| Auth                      | OAuth 2.1, authorization code + PKCE (S256, required), dynamic client registration (RFC 7591), public clients only                           | `apps/api/src/oauth/oauth-provider.service.ts`, `oauth-client-policy.ts` |
-| Redirect URIs accepted    | any `https` URI, or `http` on `localhost` / `127.0.0.1` / `[::1]` (any port)                                                                 | `oauth-client-policy.ts`                                                 |
-| Refresh tokens            | issued to clients registered for `refresh_token`; rotated on every use                                                                       | `oauth-provider.service.ts` (`issueRefreshToken`, `rotateRefreshToken`)  |
-| Unauthenticated `/mcp`    | `401` with `WWW-Authenticate` naming the protected-resource metadata                                                                         | `apps/api/src/mcp/mcp-token.guard.ts`                                    |
-| Scopes a person can grant | `read` (see senders and subject lines) and `cleanup` (Keep, Archive, Unsubscribe, Later, Delete with confirmation; Protect and Undo without) | `apps/web/src/features/connected-apps/scope-copy.ts`                     |
-| Plans                     | every DeclutrMail plan; Free's monthly cleanup limit applies unchanged                                                                       | spec §11 decision 3                                                      |
-| Privacy policy            | https://declutrmail.com/privacy                                                                                                              | route exists                                                             |
-| Terms                     | https://declutrmail.com/terms                                                                                                                | route exists                                                             |
-| Docs / setup page         | https://declutrmail.com/connect                                                                                                              | this PR                                                                  |
-| Website                   | https://declutrmail.com                                                                                                                      |                                                                          |
-| Support contact           | support@declutrmail.com                                                                                                                      | `/contact`, `llms.txt`                                                   |
-| Security contact          | the address published on https://declutrmail.com/security#report                                                                             | `security/page.tsx`                                                      |
-| Disconnect                | Settings → Connected apps → Disconnect                                                                                                       | `connected-apps-section.tsx`                                             |
+| Field                     | Value                                                                                                                                                                      | Source                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Server URL                | `https://api.declutrmail.com/mcp`                                                                                                                                          | `docs/runbooks/mcp-connector.md`                                         |
+| Transport                 | Streamable HTTP                                                                                                                                                            | spec §2                                                                  |
+| Auth                      | OAuth 2.1, authorization code + PKCE (S256, required), dynamic client registration (RFC 7591), public clients only                                                         | `apps/api/src/oauth/oauth-provider.service.ts`, `oauth-client-policy.ts` |
+| Redirect URIs accepted    | any `https` URI, or `http` on `localhost` / `127.0.0.1` / `[::1]` (any port)                                                                                               | `oauth-client-policy.ts`                                                 |
+| Refresh tokens            | issued to clients registered for `refresh_token`; rotated on every use                                                                                                     | `oauth-provider.service.ts` (`issueRefreshToken`, `rotateRefreshToken`)  |
+| Unauthenticated `/mcp`    | `401` with `WWW-Authenticate` naming the protected-resource metadata                                                                                                       | `apps/api/src/mcp/mcp-token.guard.ts`                                    |
+| Scopes a person can grant | `read` (see senders, their subject lines, and what is held in Later) and `cleanup` (Keep, Archive, Unsubscribe, Later, Delete with confirmation; Protect and Undo without) | `apps/web/src/features/connected-apps/scope-copy.ts`                     |
+| Plans                     | every DeclutrMail plan; Free's monthly cleanup limit applies unchanged                                                                                                     | spec §11 decision 3                                                      |
+| Privacy policy            | https://declutrmail.com/privacy                                                                                                                                            | route exists                                                             |
+| Terms                     | https://declutrmail.com/terms                                                                                                                                              | route exists                                                             |
+| Docs / setup page         | https://declutrmail.com/connect                                                                                                                                            | this PR                                                                  |
+| Website                   | https://declutrmail.com                                                                                                                                                    |                                                                          |
+| Support contact           | support@declutrmail.com                                                                                                                                                    | `/contact`, `llms.txt`                                                   |
+| Security contact          | the address published on https://declutrmail.com/security#report                                                                                                           | `security/page.tsx`                                                      |
+| Disconnect                | Settings → Connected apps → Disconnect                                                                                                                                     | `connected-apps-section.tsx`                                             |
 
 **Claims you may make** (each sourced above): the five verbs; every change waits for the person to
 confirm a preview (in the chat if the assistant can ask, otherwise on DeclutrMail); Protected senders are skipped; Undo puts back an Archive, Later
@@ -49,7 +49,7 @@ or store full email contents."
 **Do not claim:** "metadata only", "never reads your email", any counter ("0 bodies read"), any
 user count or rating, "Google-verified", or anything about how another product handles mail.
 
-### Tools (all ten)
+### Tools (all twelve)
 
 Every tool sets all four annotations explicitly (`openWorldHint: false` on every tool).
 
@@ -65,6 +65,8 @@ Every tool sets all four annotations explicitly (`openWorldHint: false` on every
 | `list_recent_actions` | List actions that can be undone | List recent changes that can still be undone.                                                                                                                                  | read    | true     | false       |
 | `undo`                | Undo a cleanup                  | Undo an Archive, Later or Delete.                                                                                                                                              | cleanup | false    | false       |
 | `protect_sender`      | Protect a sender                | Protect a sender, so cleanups skip it.                                                                                                                                         | cleanup | false    | false       |
+| `list_triage_queue`   | List senders to review          | Show the senders DeclutrMail suggests reviewing today, with what it suggests for each.                                                                                         | read    | true     | false       |
+| `list_later`          | List senders in Later           | See which senders are in Later and when their email returns to the inbox.                                                                                                      | read    | true     | false       |
 
 ### Example prompts (both directories ask for these)
 
@@ -141,9 +143,9 @@ Reviewer test account
 | C1  | Submitter is on a paid Claude plan                                                                      | **Founder**      | Unknown which plan the founder's account is on                                                                                                                                                                                                                                              | [submission](https://claude.com/docs/connectors/building/submission), [publish](https://claude.com/docs/directory/publish) |
 | C2  | Remote server on a public `https://` URL                                                                | Met              | `https://api.declutrmail.com/mcp`                                                                                                                                                                                                                                                           | [submission](https://claude.com/docs/connectors/building/submission)                                                       |
 | C3  | Streamable HTTP transport                                                                               | Met              | spec §2                                                                                                                                                                                                                                                                                     | [policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy)                              |
-| C4  | Every tool has a `title`                                                                                | Met              | all ten in `mcp-tool-contract.ts`                                                                                                                                                                                                                                                           | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
+| C4  | Every tool has a `title`                                                                                | Met              | all twelve in `mcp-tool-contract.ts`                                                                                                                                                                                                                                                        | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
 | C5  | Every tool sets `readOnlyHint: true` or `destructiveHint: true`                                         | **Not met**      | `undo` and `protect_sender` are `readOnlyHint: false, destructiveHint: false`. Both change state, so either mark them `destructiveHint: true` (Claude will then prompt per call) or ask review whether non-destructive writes are accepted. Tier 1 (connector behaviour) — founder decides. | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
-| C6  | Reads and writes are separate tools; no catch-all tool                                                  | Met              | ten single-purpose tools                                                                                                                                                                                                                                                                    | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
+| C6  | Reads and writes are separate tools; no catch-all tool                                                  | Met              | twelve single-purpose tools                                                                                                                                                                                                                                                                 | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
 | C7  | Tool names ≤64 chars; narrow, accurate descriptions; no prompt-injection patterns                       | Met              | longest name `list_recent_actions`; descriptions never tell the model to call other tools                                                                                                                                                                                                   | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
 | C8  | Actionable errors (no bare "Internal Server Error")                                                     | Met              | typed codes with next steps in `mcp-tool-errors.ts` (`QUOTA_EXHAUSTED`, `PREVIEW_EXPIRED`, …)                                                                                                                                                                                               | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
 | C9  | No collection of conversation data; no reading Claude's memory or files                                 | Met              | tools take only their own parameters                                                                                                                                                                                                                                                        | [review criteria](https://claude.com/docs/connectors/building/review-criteria)                                             |
@@ -157,7 +159,7 @@ Reviewer test account
 | C17 | Discovery/registration/token answer within 10 s (refresh 30 s)                                          | Met (unmeasured) | not load-tested; verify in the founder's smoke                                                                                                                                                                                                                                              | [authentication](https://claude.com/docs/connectors/building/authentication)                                               |
 | C18 | Privacy policy link that covers the connector                                                           | **In progress**  | a parallel session is updating `/privacy` for the connector; submit after it merges                                                                                                                                                                                                         | [policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy)                              |
 | C19 | Standard test account with sample data + at least three working example prompts                         | **Not met**      | prompts drafted in §1; the test Gmail account does not exist yet                                                                                                                                                                                                                            | [policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy)                              |
-| C20 | You ran every tool yourself (MCP Inspector or a custom connector)                                       | **Founder**      | the founder's beta run covers this once all ten are exercised; tick only then                                                                                                                                                                                                               | [submission](https://claude.com/docs/connectors/building/submission)                                                       |
+| C20 | You ran every tool yourself (MCP Inspector or a custom connector)                                       | **Founder**      | the founder's beta run covers this once all twelve are exercised; tick only then                                                                                                                                                                                                            | [submission](https://claude.com/docs/connectors/building/submission)                                                       |
 | C21 | Verified support and security contacts                                                                  | Met              | support@declutrmail.com; security contact on `/security#report`                                                                                                                                                                                                                             | [policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy)                              |
 | C22 | Seven compliance acknowledgments (incl. financial transactions, prompt injection, public documentation) | Met (to tick)    | no money movement; subjects returned as structured fields, never as instructions (spec §5); public docs at `/connect`                                                                                                                                                                       | [submission](https://claude.com/docs/connectors/building/submission)                                                       |
 | C23 | Collect only necessary data; respect third-party privacy                                                | Met              | subjects only, no snippets (spec §11 decision 4); bodies never fetched                                                                                                                                                                                                                      | [policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy)                              |
@@ -269,3 +271,41 @@ A directory listing may change which plans can use it — re-check after approva
 - **Grok:** xAI documents custom connectors at https://docs.x.ai/grok/connectors, but the pages do
   not say whether a custom connector can complete an OAuth sign-in, or which plans allow one. Left
   off `/connect` until that is documented.
+
+---
+
+## 5. Other registries (prepared 2026-12-14, nothing submitted)
+
+Draft for the **official MCP Registry** (`registry.modelcontextprotocol.io`, in preview). Facts
+read 2026-12-14 from modelcontextprotocol.io/registry/about and the registry repo's quickstart,
+remote-servers and authentication pages; the schema is
+`https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`.
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.declutrmail/declutrmail",
+  "title": "DeclutrMail",
+  "description": "Clean up Gmail by sender. Every change waits for your confirmation.",
+  "version": "1.0.0",
+  "websiteUrl": "https://declutrmail.com/connect",
+  "remotes": [{ "type": "streamable-http", "url": "https://api.declutrmail.com/mcp" }]
+}
+```
+
+- `description` limit is 100 characters; the line above is under it. `repository` is left out on
+  purpose: the schema makes it optional, and the repo link is the founder's call.
+- **Namespace proof is the founder's hands.** `com.declutrmail/*` needs domain auth: either a TXT
+  record at the apex of `declutrmail.com`, or a file at
+  `https://declutrmail.com/.well-known/mcp-registry-auth` (200, no redirect, ≤4096 bytes), holding
+  `v=MCPv1; k=ed25519; p=<public key>`. The key pair is generated by the founder; it is a
+  credential, so it is not created here. Then `mcp-publisher login http --domain declutrmail.com`
+  and `mcp-publisher publish`.
+- **UNVERIFIED:** whether a server that needs a user account counts as "public" (the docs say
+  private servers are unsupported and remote servers must be publicly reachable); how OAuth is
+  signalled (the schema has no OAuth field). Ask before relying on it.
+- The registry does not check that you control the remote URL, only the name's namespace.
+
+Install steps for any directory entry (same as `/connect`): Claude Code
+`claude mcp add --transport http declutrmail https://api.declutrmail.com/mcp`, then sign in.
+Tool list: the twelve in §2. Repo: the public GitHub repository (link added by the founder).

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { actionJobs, productEvents } from '@declutrmail/db';
 import {
   CONNECTOR_CLIENTS,
+  CONNECTOR_TOOLS,
   sanitizeProductEvent,
 } from '@declutrmail/shared/analytics/sanitize-product-event';
 import { ACTION_PREVIEW_VERBS } from '@declutrmail/shared/contracts';
@@ -238,7 +239,17 @@ describe('MCP connector — product funnel', () => {
       expect(sanitizeProductEvent(name as never, props)).not.toBeNull();
       await harness.db.insert(productEvents).values({ event: name as never, props });
     };
-    for (const tool of MCP_TOOL_NAMES) await accepted({ tool, outcome: 'ok' });
+    // Counted tools are the ones the table's CHECK lists. The review tools
+    // are not in it yet (a new tool needs a migration, which waits for a
+    // founder yes): pinned here so they join the list on purpose.
+    const uncounted = MCP_TOOL_NAMES.filter(
+      (tool) => !(CONNECTOR_TOOLS as readonly string[]).includes(tool),
+    );
+    expect(uncounted).toEqual(['list_triage_queue', 'list_later']);
+    for (const tool of uncounted) {
+      expect(sanitizeProductEvent('connector_tool_called', { tool, outcome: 'ok' })).toBeNull();
+    }
+    for (const tool of CONNECTOR_TOOLS) await accepted({ tool, outcome: 'ok' });
     for (const client of CONNECTOR_CLIENTS) await accepted({ client });
     for (const verb of ACTION_PREVIEW_VERBS) await accepted({ verb }, 'connector_request_started');
     for (const reason of REFUSALS) await accepted({ reason }, 'connector_request_refused');

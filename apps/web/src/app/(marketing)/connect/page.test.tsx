@@ -29,7 +29,7 @@ describe('/connect', () => {
   it('lists exactly what the connector tools can do, in contract order', () => {
     const asks = contractAsks();
     // Starve guard: a regex that stops matching must fail, not pass empty.
-    expect(asks).toHaveLength(10);
+    expect(asks).toHaveLength(12);
     expect([...TOOL_ASKS]).toEqual(asks);
 
     render(<ConnectPage />);

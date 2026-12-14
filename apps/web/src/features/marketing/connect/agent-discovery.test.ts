@@ -23,7 +23,7 @@ describe('agent discovery documents', () => {
   it('lists exactly the tools the connector serves, in contract order', () => {
     const names = contractToolNames();
     // Starve guard: a regex that stops matching must fail, not pass empty.
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(12);
     expect([...TOOL_NAMES]).toEqual(names);
     expect(mcpServerCard().tools.map((tool) => tool.name)).toEqual(names);
     for (const tool of mcpServerCard().tools) expect(tool.description).toBeTruthy();

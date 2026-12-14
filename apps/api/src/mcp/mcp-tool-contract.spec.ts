@@ -84,7 +84,7 @@ describe('MCP tool output ↔ Gmail data registry (ADR-0048 rule 3)', () => {
   it('walks real fields: every tool has an output schema with at least one', () => {
     // Asserted first. Everything below filters this walk, so a walker that
     // stopped descending would report green having checked nothing.
-    expect(ALL).toHaveLength(10);
+    expect(ALL).toHaveLength(12);
     for (const { name, schema } of ALL) {
       expect(fields(schema).length, name).toBeGreaterThan(0);
     }
