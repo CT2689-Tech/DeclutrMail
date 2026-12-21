@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createServer, connect, type Server, type Socket } from 'node:net';
 import { Pool } from 'pg';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -45,6 +46,43 @@ function rows(result: unknown): Array<Record<string, unknown>> {
 function code(error: unknown): string | undefined {
   const e = error as { code?: string; cause?: { code?: string } };
   return e.code ?? e.cause?.code;
+}
+
+/**
+ * A loopback TCP relay to Postgres that can stop delivering replies on the
+ * connections it already holds, while new ones still work: a silent
+ * socket, the shape no `pg_terminate_backend` (which sends a FIN) covers.
+ */
+async function startSilenceableRelay(target: URL) {
+  const pairs = new Set<{ client: Socket; server: Socket; silent: boolean }>();
+  const relay: Server = createServer((client) => {
+    const server = connect(Number(target.port || 5432), target.hostname);
+    const pair = { client, server, silent: false };
+    pairs.add(pair);
+    client.on('data', (chunk) => server.write(chunk));
+    server.on('data', (chunk) => {
+      if (!pair.silent) client.write(chunk);
+    });
+    const close = () => {
+      pairs.delete(pair);
+      client.destroy();
+      server.destroy();
+    };
+    client.on('close', close).on('error', close);
+    server.on('close', close).on('error', close);
+  });
+  await new Promise<void>((resolve) => relay.listen(0, '127.0.0.1', resolve));
+  return {
+    port: (relay.address() as { port: number }).port,
+    silenceExisting: () => pairs.forEach((pair) => (pair.silent = true)),
+    close: async () => {
+      pairs.forEach((pair) => {
+        pair.client.destroy();
+        pair.server.destroy();
+      });
+      await new Promise<void>((resolve) => relay.close(() => resolve()));
+    },
+  };
 }
 
 describe.skipIf(!fixtureUrl)('API adapters on real PostgreSQL', () => {
@@ -271,4 +309,38 @@ describe.skipIf(!fixtureUrl)('API adapters on real PostgreSQL', () => {
       await connection.close();
     }
   });
+
+  for (const path of ['query', 'transaction'] as const) {
+    it(`ends a ${path} on a silent connection and serves the next request on a new one`, async () => {
+      const relay = await startSilenceableRelay(new URL(databaseUrl));
+      const relayed = new URL(databaseUrl);
+      relayed.hostname = '127.0.0.1';
+      relayed.port = String(relay.port);
+      const connection = createApiDatabase({
+        DATABASE_URL: relayed.href,
+        API_DB_DRIVER: 'node-postgres',
+        API_DB_POOL_MAX: '1',
+        API_DB_QUERY_TIMEOUT_MS: '1000',
+      });
+      const run = (n: number) =>
+        path === 'query'
+          ? connection.db.execute(sql`SELECT ${n}::int AS n`)
+          : connection.db.transaction((tx) => tx.execute(sql`SELECT ${n}::int AS n`));
+      try {
+        expect(rows(await run(1))).toEqual([{ n: 1 }]);
+
+        relay.silenceExisting();
+        const started = Date.now();
+        await expect(run(2)).rejects.toThrow();
+        expect(Date.now() - started).toBeLessThan(5_000);
+
+        // One pool slot: had the silent client gone back to the pool, this
+        // would draw it and hang. It must open a new connection instead.
+        expect(rows(await run(3))).toEqual([{ n: 3 }]);
+      } finally {
+        await connection.close();
+        await relay.close();
+      }
+    }, 20_000);
+  }
 });

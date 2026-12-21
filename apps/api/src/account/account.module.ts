@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { Queue } from 'bullmq';
 
-import { createRedisConnection, EMAIL_SEND_QUEUE } from '@declutrmail/workers';
+import { EMAIL_SEND_QUEUE } from '@declutrmail/workers';
 import type { EmailSendJobData } from '@declutrmail/workers';
 
 import { AuthModule } from '../auth/auth.module.js';
@@ -12,6 +12,7 @@ import { AccountController } from './account.controller.js';
 import { AccountDeletionOrchestrator, DELETION_EMAIL_QUEUE_TOKEN } from './deletion.service.js';
 import { DataExportController } from './export.controller.js';
 import { DataExportService } from './export.service.js';
+import { apiQueueConnection } from '../common/redis-fail-fast.js';
 
 /**
  * AccountModule (D205 + D216 + D232).
@@ -47,7 +48,7 @@ import { DataExportService } from './export.service.js';
           return null;
         }
         return new Queue<EmailSendJobData>(EMAIL_SEND_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },

@@ -7,7 +7,7 @@ import type { ConnectionOptions } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-import { apiPoolOptions } from './pool-config.js';
+import { apiPoolOptions, apiQueryTimeoutMs } from './pool-config.js';
 
 /** Common ORM contract; worker composition and its session pools keep postgres-js. */
 export type DrizzleDb = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -111,7 +111,81 @@ export function nodePostgresPoolOptions(env: NodeJS.ProcessEnv = process.env) {
     idleTimeoutMillis: 0,
     connectionTimeoutMillis: 30_000,
     maxLifetimeSeconds: 30 * 60,
+    // A silent socket (no FIN, no RST) never fails a query on its own.
+    // The read deadline fails the query; `endTimedOutClient` below then
+    // closes that client so the pool opens a fresh connection. TCP
+    // keepalive lets the OS notice a dead idle socket before it is used.
+    query_timeout: apiQueryTimeoutMs(env),
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
   };
+}
+
+const READ_TIMEOUT_MESSAGE = 'Query read timeout';
+
+/**
+ * Close a pooled client whose query hit the read deadline.
+ *
+ * pg rejects the timed-out query but keeps the socket. Ending the client
+ * marks it closed, so the pool discards it instead of handing the silent
+ * socket to the next request, and any later statement on it (a
+ * transaction's ROLLBACK) fails at once.
+ */
+function endTimedOutClient(client: PoolClient): void {
+  const query = client.query as (...args: unknown[]) => unknown;
+  client.query = function (this: PoolClient, ...args: unknown[]) {
+    const result = query.apply(this, args);
+    if (result instanceof Promise) {
+      result.catch((error: unknown) => {
+        if (error instanceof Error && error.message === READ_TIMEOUT_MESSAGE) {
+          client.end().catch(() => undefined);
+        }
+      });
+    }
+    return result;
+  } as PoolClient['query'];
+}
+
+type ConnectCallback = (error: Error | undefined, client?: PoolClient, done?: unknown) => void;
+
+/**
+ * Give every checkout a `release` that is safe to call twice, so a client
+ * that dies while checked out can be returned without its holder's help.
+ *
+ * Drizzle's `transaction` runs BEGIN outside its try/finally: if BEGIN
+ * fails, it never releases the client. pg-pool also never reclaims a
+ * checked-out client whose connection ended. Each such failure therefore
+ * lost a pool slot for the life of the process; enough of them and every
+ * request waits for a slot that never frees.
+ */
+function releaseDeadCheckouts(pool: Pool, checkedOut: ReadonlyMap<PoolClient, number>): void {
+  const releaseOnce = (client: PoolClient) => {
+    const release = client.release;
+    let released = false;
+    client.release = (error?: Error | boolean) => {
+      if (released) return;
+      released = true;
+      release(error);
+    };
+  };
+  const connect = pool.connect.bind(pool) as (callback?: ConnectCallback) => Promise<PoolClient>;
+  (pool as { connect: unknown }).connect = (callback?: ConnectCallback) => {
+    if (callback) {
+      return connect((error, client, done) => {
+        if (client) releaseOnce(client);
+        callback(error, client, client ? client.release : done);
+      });
+    }
+    return connect().then((client) => {
+      releaseOnce(client);
+      return client;
+    });
+  };
+  pool.on('connect', (client: PoolClient) => {
+    client.once('end', () => {
+      if (checkedOut.has(client)) client.release(new Error('connection ended while checked out'));
+    });
+  });
 }
 
 /** Explicit opt-in adapter, with one pool owner and idempotent shutdown. */
@@ -124,8 +198,11 @@ export function createApiDatabase(env: NodeJS.ProcessEnv = process.env): ApiData
   if (driver === 'node-postgres') {
     const pool = new Pool(nodePostgresPoolOptions(env));
     // Observe driver lifecycle events only. Keep no SQL, request, client ID or
-    // acquisition stack, and add no query wrapper, deadline or polling timer.
+    // acquisition stack, and add no polling timer. The one deadline is the
+    // per-query read timeout above; see `endTimedOutClient`.
     const checkedOut = new Map<PoolClient, number>();
+    pool.on('connect', endTimedOutClient);
+    releaseDeadCheckouts(pool, checkedOut);
     const acquire = (client: PoolClient) => checkedOut.set(client, performance.now());
     const release = (_error: unknown, client: PoolClient) => checkedOut.delete(client);
     const remove = (client: PoolClient) => checkedOut.delete(client);
