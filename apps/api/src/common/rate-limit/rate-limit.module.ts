@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import { RateLimitInterceptor, TOKEN_BUCKET_STORE } from './rate-limit.interceptor.js';
 import { RedisTokenBucketStore } from './redis-token-bucket.store.js';
 import { type TokenBucketStore } from './rate-limit.types.js';
+import { failFastRedisOptions } from '../redis-fail-fast.js';
 
 const bootLogger = new Logger('RateLimitModule');
 
@@ -68,13 +69,7 @@ function buildStore(): TokenBucketStore | null {
     );
     return null;
   }
-  const client = new Redis(url, {
-    // Fail fast: limiter calls are on the hot request path; we'd rather
-    // return null (→ fail-open allow) than queue retries.
-    maxRetriesPerRequest: 1,
-    // Don't queue commands while disconnected — they'd block the request.
-    enableOfflineQueue: false,
-  });
+  const client = new Redis(url, failFastRedisOptions());
   client.on('error', (err) => {
     // ioredis fires 'error' for every reconnect attempt; throttle the
     // noise by only logging the message, not the stack.

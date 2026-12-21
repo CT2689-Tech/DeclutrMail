@@ -1,11 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
-import {
-  createRedisConnection,
-  INCREMENTAL_SYNC_QUEUE,
-  INITIAL_SYNC_QUEUE,
-} from '@declutrmail/workers';
+import { INCREMENTAL_SYNC_QUEUE, INITIAL_SYNC_QUEUE } from '@declutrmail/workers';
 import type { IncrementalSyncJobData, InitialSyncJobData } from '@declutrmail/workers';
 
 import { AuthModule } from '../auth/auth.module.js';
@@ -21,6 +17,7 @@ import {
   INITIAL_SYNC_QUEUE_TOKEN,
   SyncService,
 } from './sync.service.js';
+import { apiQueueConnection } from '../common/redis-fail-fast.js';
 
 /**
  * SyncModule (D201, D109, D224) — owns BOTH sync-queue producers + the
@@ -63,7 +60,7 @@ import {
           throw new Error('REDIS_URL is not set — see .env.example.');
         }
         return new Queue<InitialSyncJobData>(INITIAL_SYNC_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },
@@ -75,7 +72,7 @@ import {
           throw new Error('REDIS_URL is not set — see .env.example.');
         }
         return new Queue<IncrementalSyncJobData>(INCREMENTAL_SYNC_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },

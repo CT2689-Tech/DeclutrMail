@@ -2,7 +2,7 @@ import { Logger, Module } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { Queue } from 'bullmq';
 
-import { AUTOPILOT_ACTION_QUEUE, createRedisConnection } from '@declutrmail/workers';
+import { AUTOPILOT_ACTION_QUEUE } from '@declutrmail/workers';
 import type { AutopilotActionJobData } from '@declutrmail/workers';
 
 import { AuthModule } from '../auth/auth.module.js';
@@ -23,6 +23,7 @@ import {
   MemoryAutopilotPreviewStore,
   RedisAutopilotPreviewStore,
 } from './autopilot-preview.store.js';
+import { apiQueueConnection, failFastRedisOptions } from '../common/redis-fail-fast.js';
 
 /**
  * AutopilotModule (D99-D105, D124, D196, D197, D234) — read + small
@@ -59,11 +60,7 @@ import {
       useFactory: () => {
         const url = process.env.REDIS_URL;
         if (!url) return new MemorySenderRulePreviewStore();
-        const redis = new Redis(url, {
-          maxRetriesPerRequest: 1,
-          enableOfflineQueue: false,
-          commandTimeout: 1500,
-        });
+        const redis = new Redis(url, { ...failFastRedisOptions(), commandTimeout: 1500 });
         redis.on('error', () => new Logger('SenderRulePreview').warn('Preview cache unavailable'));
         return new RedisSenderRulePreviewStore(redis);
       },
@@ -74,11 +71,7 @@ import {
       useFactory: () => {
         const url = process.env.REDIS_URL;
         if (!url) return new MemoryAutopilotPreviewStore();
-        const redis = new Redis(url, {
-          maxRetriesPerRequest: 1,
-          enableOfflineQueue: false,
-          commandTimeout: 1500,
-        });
+        const redis = new Redis(url, { ...failFastRedisOptions(), commandTimeout: 1500 });
         redis.on('error', () => new Logger('AutopilotPreview').warn('Preview cache unavailable'));
         return new RedisAutopilotPreviewStore(redis);
       },
@@ -91,7 +84,7 @@ import {
           return null;
         }
         return new Queue<AutopilotActionJobData>(AUTOPILOT_ACTION_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },

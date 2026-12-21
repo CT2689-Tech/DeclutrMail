@@ -16,6 +16,7 @@ import { GoogleOAuthService } from './google-oauth.service.js';
 import { JwtGuard } from './jwt.guard.js';
 import { JwtService } from './jwt.service.js';
 import { SESSIONS_REDIS, SessionsService } from './sessions.service.js';
+import { failFastRedisOptions } from '../common/redis-fail-fast.js';
 
 const bootLogger = new Logger('AuthModule');
 
@@ -37,11 +38,7 @@ const sessionsRedisProvider: Provider = {
       );
       return null;
     }
-    return new Redis(url, {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-      lazyConnect: false,
-    });
+    return new Redis(url, failFastRedisOptions());
   },
 };
 

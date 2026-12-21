@@ -1,11 +1,7 @@
 import { Module } from '@nestjs/common';
 import { Queue } from 'bullmq';
 
-import {
-  createRedisConnection,
-  RedisSnoozeLabelMapStore,
-  SNOOZE_WAKE_QUEUE,
-} from '@declutrmail/workers';
+import { RedisSnoozeLabelMapStore, SNOOZE_WAKE_QUEUE } from '@declutrmail/workers';
 import type { SnoozeLabelMapStore, SnoozeWakeJobData } from '@declutrmail/workers';
 
 import { AuthModule } from '../auth/auth.module.js';
@@ -19,6 +15,7 @@ import { SnoozeService } from './snooze.service.js';
 import { SnoozedController } from './snoozed.controller.js';
 import { SnoozedReadService } from './snoozed.read-service.js';
 import { SNOOZE_LABEL_MAP_TOKEN, SNOOZE_WAKE_QUEUE_TOKEN } from './snoozed.tokens.js';
+import { apiQueueConnection } from '../common/redis-fail-fast.js';
 
 /**
  * SendersModule (D39, D40, D42, D43, D44, D45, D46, D78–D80) — the
@@ -69,7 +66,7 @@ import { SNOOZE_LABEL_MAP_TOKEN, SNOOZE_WAKE_QUEUE_TOKEN } from './snoozed.token
           return null;
         }
         return new Queue<SnoozeWakeJobData>(SNOOZE_WAKE_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },
@@ -80,7 +77,7 @@ import { SNOOZE_LABEL_MAP_TOKEN, SNOOZE_WAKE_QUEUE_TOKEN } from './snoozed.token
         if (!url) {
           return null;
         }
-        return new RedisSnoozeLabelMapStore(createRedisConnection(url));
+        return new RedisSnoozeLabelMapStore(apiQueueConnection(url));
       },
     },
   ],

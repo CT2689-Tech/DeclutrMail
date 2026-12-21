@@ -4,7 +4,6 @@ import { Queue } from 'bullmq';
 import {
   BRIEF_SNAPSHOT_QUEUE,
   type BriefSnapshotJobData,
-  createRedisConnection,
   SCORE_QUEUE,
   type ScoreJobData,
 } from '@declutrmail/workers';
@@ -17,6 +16,7 @@ import {
   AiConsentFollowup,
 } from './ai-consent-followup.js';
 import { MeSettingsController } from './me-settings.controller.js';
+import { apiQueueConnection } from '../common/redis-fail-fast.js';
 
 /**
  * SettingsModule (U23 — D34/D116/D216).
@@ -40,7 +40,7 @@ import { MeSettingsController } from './me-settings.controller.js';
       useFactory: (): Queue<ScoreJobData> | null => {
         const url = process.env.REDIS_URL;
         if (!url) return null;
-        return new Queue<ScoreJobData>(SCORE_QUEUE, { connection: createRedisConnection(url) });
+        return new Queue<ScoreJobData>(SCORE_QUEUE, { connection: apiQueueConnection(url) });
       },
     },
     {
@@ -49,7 +49,7 @@ import { MeSettingsController } from './me-settings.controller.js';
         const url = process.env.REDIS_URL;
         if (!url) return null;
         return new Queue<BriefSnapshotJobData>(BRIEF_SNAPSHOT_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },

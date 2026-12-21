@@ -283,8 +283,10 @@ export function createRedisConnection(redisUrl: string): Redis {
  * (`redis-connection.js`).
  *
  * Neither flag bounds a command sent to a Redis that stays connected but
- * never answers (a blackhole emits no `close`). A caller that must not
- * wait on that passes `commandTimeout`; the two flags always win. The
+ * never answers (a blackhole emits no `close`). The default
+ * `socketTimeout` below closes such a socket so the client reconnects; a
+ * caller that must not wait that long passes `commandTimeout`. The two
+ * flags always win. The
  * deadline bounds the client's own handshake too (AUTH, the ready check):
  * set below Redis's round trip, the client never becomes ready, every
  * command is refused as "not writeable", and only its 'error' event
@@ -294,7 +296,15 @@ export function createRedisProducerConnection(
   redisUrl: string,
   bounds: Pick<RedisOptions, 'commandTimeout' | 'connectTimeout'> = {},
 ): Redis {
-  return new Redis(redisUrl, { ...bounds, maxRetriesPerRequest: 0, enableOfflineQueue: false });
+  // `socketTimeout` replaces a socket that went silent after a write;
+  // without it a blackholed connection stays in place forever. It runs
+  // only while a reply is owed, and nothing here issues blocking commands.
+  return new Redis(redisUrl, {
+    socketTimeout: 5_000,
+    ...bounds,
+    maxRetriesPerRequest: 0,
+    enableOfflineQueue: false,
+  });
 }
 
 /**

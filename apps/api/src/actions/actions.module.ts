@@ -3,7 +3,6 @@ import { Queue } from 'bullmq';
 
 import {
   ACTION_RECOVERY_QUEUE,
-  createRedisConnection,
   LABEL_ACTION_QUEUE,
   UNSUB_EXECUTION_QUEUE,
 } from '@declutrmail/workers';
@@ -20,6 +19,7 @@ import { ActionsController } from './actions.controller.js';
 import { UnsubscribeBacklogService } from './unsubscribe-backlog.service.js';
 import { ACTION_RECOVERY_QUEUE_TOKEN, ActionRecoveryService } from './action-recovery.service.js';
 import { ACTION_QUEUE_TOKEN, ActionsService, UNSUB_QUEUE_TOKEN } from './actions.service.js';
+import { apiQueueConnection } from '../common/redis-fail-fast.js';
 
 /**
  * ActionsModule (D226) — producer side of the async destructive-action
@@ -47,7 +47,7 @@ import { ACTION_QUEUE_TOKEN, ActionsService, UNSUB_QUEUE_TOKEN } from './actions
           return null;
         }
         return new Queue<LabelActionJobData>(LABEL_ACTION_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },
@@ -59,7 +59,7 @@ import { ACTION_QUEUE_TOKEN, ActionsService, UNSUB_QUEUE_TOKEN } from './actions
           return null;
         }
         return new Queue<ActionRecoveryJobData>(ACTION_RECOVERY_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },
@@ -74,7 +74,7 @@ import { ACTION_QUEUE_TOKEN, ActionsService, UNSUB_QUEUE_TOKEN } from './actions
           return null;
         }
         return new Queue<UnsubExecutionJobData>(UNSUB_EXECUTION_QUEUE, {
-          connection: createRedisConnection(url),
+          connection: apiQueueConnection(url),
         });
       },
     },

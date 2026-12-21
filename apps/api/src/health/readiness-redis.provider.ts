@@ -1,5 +1,6 @@
 import { Logger, type Provider } from '@nestjs/common';
 import { Redis } from 'ioredis';
+import { failFastRedisOptions } from '../common/redis-fail-fast.js';
 
 /** DI token for the readiness probe's dedicated Redis client. */
 export const READINESS_REDIS = 'READINESS_REDIS';
@@ -34,10 +35,7 @@ export const READINESS_REDIS_PROVIDER: Provider = {
   useFactory: (): Redis | null => {
     const url = process.env.REDIS_URL;
     if (!url) return null;
-    const client = new Redis(url, {
-      maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
-    });
+    const client = new Redis(url, failFastRedisOptions());
     // ioredis emits 'error' per reconnect attempt; an unhandled one takes
     // the process down, which would turn "Redis is unreachable" into
     // exactly the crash loop /healthz exists to avoid.
