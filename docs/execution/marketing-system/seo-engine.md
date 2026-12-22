@@ -131,8 +131,8 @@ not causal lift. Unavailable sources do not prevent independent useful work.
 ## Reviewable work and approvals
 
 Research, drafting, local verification and ordinary authorized code PR delivery
-can continue autonomously. Live copy still requires the existing Content owner
-deck/sign-off and founder publication approval. Outreach requires approval of
+can continue autonomously. External posts still require founder publication
+approval. Outreach requires approval of
 the exact recipients/destinations and copy, including follow-ups. Directory
 submissions, posts, account connections and paid tools retain their gates.
 The engine cannot execute any of those actions.

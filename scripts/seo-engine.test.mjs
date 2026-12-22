@@ -169,7 +169,9 @@ test('baseline changes flag concrete regressions without treating static absence
     'schema_invalid',
     'title_changed',
   ]);
-  assert.equal(findings.find((f) => f.rule === 'title_changed').approvalRequired.length, 2);
+  assert.deepEqual(findings.find((f) => f.rule === 'title_changed').approvalRequired, [
+    'founder publication approval',
+  ]);
   assert.equal(comparePage(URL, { status: 503 }, baseline, CONFIG.hosts)[0].rule, 'http_error');
   assert.equal(
     comparePage(URL, observation(html().replace(/<link[^>]+>/, '')), baseline, CONFIG.hosts)[0]
@@ -361,7 +363,7 @@ test('only evidenced page/query candidates become research tasks', () => {
   const tasks = searchOpportunities([doc], NOW);
   assert.equal(tasks.length, 1);
   assert.match(tasks[0].nextAction, /Inspect/);
-  assert.equal(tasks[0].approvalRequired.length, 2);
+  assert.deepEqual(tasks[0].approvalRequired, ['founder publication approval']);
   assert.equal(searchOpportunities([{ ...doc, observedAt: '2026-10-01' }], NOW).length, 0);
 });
 

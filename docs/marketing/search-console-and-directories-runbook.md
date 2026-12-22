@@ -69,8 +69,7 @@ directory's own page on the day and reports any change before asking.
 These are research candidates, not measured acquisition winners or approval to submit.
 Reuse existing accounts and reconcile prior records before requesting a new connection.
 Each new publication, submission or follow-up needs approval of its exact destination and copy.
-Live words and images also retain the current workflow's Content owner-deck/sign-off gate;
-changed words, captions, image bytes or destinations require matching fresh approvals.
+Changed words, captions, image bytes or destinations require matching fresh approvals.
 
 | #   | Directory                        | Why first                                                             | Founder does                                                                |
 | --- | -------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------- |

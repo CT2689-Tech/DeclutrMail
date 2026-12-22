@@ -24,7 +24,7 @@ describe('CookieConsentBanner (D147)', () => {
 
     expect(banner).toHaveTextContent('We use essential cookies for sign-in and billing.');
     expect(banner).toHaveTextContent(
-      'Help us improve DeclutrMail? We use PostHog to understand which features matter. PostHog receives product-usage events, never Gmail message data.',
+      'Allow PostHog analytics too? PostHog receives product-usage events, never Gmail message data.',
     );
     expect(screen.getByRole('button', { name: 'Accept all' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Essential only' })).toBeInTheDocument();
