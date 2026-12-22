@@ -52,7 +52,7 @@ const DB_FIELDS = [
   ['actions_failed_7d', 'Cleanup actions failed, last 7 days'],
 ];
 
-const count = (v, field) => {
+export const count = (v, field) => {
   const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
   if (!Number.isSafeInteger(n) || n < 0) throw new Error(`${field} is not a count`);
   return n;
@@ -93,13 +93,14 @@ export function parsePosthogCounts(res) {
   ];
 }
 
-async function readDb(env) {
+/** Runs one statement in a read-only session. Shared with daily-signup-report.mjs. */
+export async function queryDb(env, sql) {
   const base = env.SUPABASE_SESSION_DSN;
   const dsn = base + (base.includes('?') ? '&' : '?') + 'sslmode=require';
-  const out = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     execFile(
       'psql',
-      [dsn, '-At', '--quiet', '-c', DB_SQL],
+      [dsn, '-At', '--quiet', '-c', sql],
       // A read-only session: this script could not write even by mistake.
       {
         timeout: TIMEOUT_MS,
@@ -115,8 +116,9 @@ async function readDb(env) {
           : resolve(stdout),
     );
   });
-  return parseDbCounts(out);
 }
+
+const readDb = async (env) => parseDbCounts(await queryDb(env, DB_SQL));
 
 async function getJson(url, init, source) {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -193,7 +195,7 @@ export function formatReport(sections, date) {
   return lines.join('\n') + '\n';
 }
 
-export async function send(report, env, date) {
+export async function send(report, env, subject) {
   if (!env.RESEND_API_KEY) throw new Error('missing RESEND_API_KEY, report NOT delivered');
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -201,7 +203,7 @@ export async function send(report, env, date) {
     body: JSON.stringify({
       from: FROM,
       to: [env.WEEKLY_REPORT_TO || DEFAULT_TO],
-      subject: `DeclutrMail weekly numbers, ${date}`,
+      subject,
       text: report,
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -221,7 +223,7 @@ async function main() {
   if (env.WEEKLY_REPORT_DRY_RUN === 'true') process.stdout.write(`\n${report}`);
   else {
     try {
-      await send(report, env, date);
+      await send(report, env, `DeclutrMail weekly numbers, ${date}`);
       console.log('Report emailed.');
     } catch (err) {
       failed = true;

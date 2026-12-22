@@ -63,3 +63,13 @@ describe('PricingStory', () => {
     },
   );
 });
+
+describe('below the plan cards', () => {
+  it('gives every "Join the Pro waitlist" link a form to land on', () => {
+    const { container } = render(<PricingStory locale="usd" now={NOW} />);
+    const target = container.querySelector<HTMLElement>('#pro-waitlist');
+    expect(target).not.toBeNull();
+    expect(within(target!).getByLabelText('Email')).toBeInTheDocument();
+    expect(within(target!).getByRole('button', { name: 'Join the waitlist' })).toBeEnabled();
+  });
+});

@@ -68,7 +68,7 @@ export function CookieConsentBannerView({
         zIndex: OVERLAY_Z.cookieBanner,
         width: 'calc(100vw - 32px)',
         maxWidth: 400,
-        padding: '14px 16px',
+        padding: '12px 14px',
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
@@ -103,11 +103,9 @@ export function CookieConsentBannerView({
       >
         ×
       </button>
-      <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: color.fg, paddingRight: 44 }}>
-        We use essential cookies for sign-in and billing.
-      </p>
-      <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: color.fgSoft }}>
-        Help us improve DeclutrMail? We use PostHog to understand which features matter.{' '}
+      {/* One short paragraph: on a phone this box covers the page it sits on. */}
+      <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: color.fg, paddingRight: 32 }}>
+        We use essential cookies for sign-in and billing. Allow PostHog analytics too?{' '}
         {ANALYTICS_PRIVACY_CLAIM}
       </p>
       <div style={{ display: 'flex', gap: 8 }}>

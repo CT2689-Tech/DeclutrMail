@@ -17,6 +17,7 @@ import {
 } from '@declutrmail/shared/entitlements';
 
 import { PricingTrustSlot } from '@/features/marketing/trust/pricing-trust-slot';
+import { ProWaitlistForm } from '@/features/marketing/waitlist/pro-waitlist-form';
 import { track } from '@/lib/posthog';
 
 import { navigateToCheckout, navigateToFreeApp } from './cta';
@@ -80,6 +81,30 @@ export function PricingStory({
     },
   ];
 
+  const faqs = [
+    {
+      q: fillStory(WS1_COPY['pricing.faq.charged.q'], locale),
+      a: fillStory(WS1_COPY['pricing.faq.charged.a'], locale),
+    },
+    {
+      q: fillStory(WS1_COPY['pricing.faq.refunds.q'], locale),
+      a: fillStory(WS1_COPY['pricing.faq.refunds.a'], locale),
+      refundLink: true,
+    },
+    {
+      q: fillStory(WS1_COPY['pricing.faq.passEnds.q'], locale),
+      a: fillStory(WS1_COPY['pricing.faq.passEnds.a'], locale),
+    },
+    {
+      q: fillStory(WS1_COPY['pricing.faq.taxes.q'], locale),
+      a: fillStory(WS1_COPY['pricing.faq.taxes.a'], locale),
+    },
+    {
+      q: fillStory(WS1_COPY['pricing.faq.india.q'], locale),
+      a: indiaFaqAnswer('inr', inrPaused || !rupeePurchasesOpen),
+    },
+  ];
+
   return (
     <div className="dm-pricing" data-testid="pricing-story">
       <header className="dm-pricing-head">
@@ -119,47 +144,51 @@ export function PricingStory({
         ))}
       </div>
       <PricingTrustSlot />
-      <p className="dm-pricing-pro-row">
-        {fillStory(WS1_COPY['pricing.proRow'], locale)}{' '}
-        <Link href="/pricing#pro-waitlist">
-          {fillStory(WS1_COPY['pricing.proRow.link'], locale)}
-        </Link>
-      </p>
-      <section id="pro-waitlist">
-        <h2>{fillStory(WS1_COPY['waitlist.pro.title'], locale)}</h2>
-        <p>{fillStory(WS1_COPY['waitlist.pro.body'], locale)}</p>
-      </section>
-      <section>
-        <h2>{fillStory(WS1_COPY['pricing.counts.title'], locale)}</h2>
-        {fillStoryList(WS1_COPY['pricing.counts.body'], locale).map((line) => (
-          <p key={line}>{line}</p>
+      <div className="dm-pricing-details">
+        <section className="dm-pricing-panel">
+          <h2>{fillStory(WS1_COPY['pricing.counts.title'], locale)}</h2>
+          <ul>
+            {fillStoryList(WS1_COPY['pricing.counts.body'], locale).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="dm-pricing-panel" data-testid="price-promise">
+          <h2>{fillStory(WS1_COPY['pricing.promise.title'], locale)}</h2>
+          <ul>
+            {pricePromiseLines().map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <Link href="/pricing/changelog">
+            {fillStory(WS1_COPY['pricing.promise.changelogLink'], locale)}
+          </Link>
+        </section>
+      </div>
+      <section className="dm-pricing-faq">
+        {faqs.map((faq) => (
+          <div key={faq.q} className="dm-pricing-faq-item">
+            <h2>{faq.q}</h2>
+            <p>
+              {faq.a}
+              {faq.refundLink ? (
+                <>
+                  {' '}
+                  <Link href="/refunds">{fillStory(WS1_COPY['cancel.refundLink'], locale)}</Link>
+                </>
+              ) : null}
+            </p>
+          </div>
         ))}
       </section>
-      <p>{fillStory(WS1_COPY['pricing.taxes'], locale)}</p>
-      <section>
-        <h2>{fillStory(WS1_COPY['pricing.faq.charged.q'], locale)}</h2>
-        <p>{fillStory(WS1_COPY['pricing.faq.charged.a'], locale)}</p>
-        <h2>{fillStory(WS1_COPY['pricing.faq.refunds.q'], locale)}</h2>
-        <p>
-          {fillStory(WS1_COPY['pricing.faq.refunds.a'], locale)}{' '}
-          <Link href="/refunds">{fillStory(WS1_COPY['cancel.refundLink'], locale)}</Link>
-        </p>
-        <h2>{fillStory(WS1_COPY['pricing.faq.passEnds.q'], locale)}</h2>
-        <p>{fillStory(WS1_COPY['pricing.faq.passEnds.a'], locale)}</p>
-        <h2>{fillStory(WS1_COPY['pricing.faq.taxes.q'], locale)}</h2>
-        <p>{fillStory(WS1_COPY['pricing.faq.taxes.a'], locale)}</p>
-        <h2>{fillStory(WS1_COPY['pricing.faq.india.q'], locale)}</h2>
-        <p>{indiaFaqAnswer('inr', inrPaused || !rupeePurchasesOpen)}</p>
+      <section id="pro-waitlist" className="dm-pricing-panel dm-pricing-pro">
+        <div>
+          <h2>{fillStory(WS1_COPY['waitlist.pro.title'], locale)}</h2>
+          <p>{fillStory(WS1_COPY['waitlist.pro.body'], locale)}</p>
+        </div>
+        <ProWaitlistForm source="pricing" />
       </section>
-      <section data-testid="price-promise">
-        <h2>{fillStory(WS1_COPY['pricing.promise.title'], locale)}</h2>
-        {pricePromiseLines().map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-        <Link href="/pricing/changelog">
-          {fillStory(WS1_COPY['pricing.promise.changelogLink'], locale)}
-        </Link>
-      </section>
+      <p className="dm-pricing-oauth">{fillStory(WS1_COPY['pricing.taxes'], locale)}</p>
     </div>
   );
 }

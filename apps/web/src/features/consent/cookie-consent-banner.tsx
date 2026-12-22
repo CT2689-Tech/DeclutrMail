@@ -14,7 +14,7 @@ import { CookieConsentBannerView } from './cookie-consent-banner-view';
  * D147 cookie-consent banner — the single consent surface for optional
  * analytics (PostHog, D159).
  *
- * Copy is D147's, verbatim. Exactly two choices, styled with EQUAL
+ * The copy is one short paragraph so the box stays small on a phone. Exactly two choices, styled with EQUAL
  * visual weight on purpose (no highlighted "accept", no buried
  * decline — the trust-wedge product doesn't dark-pattern its own
  * consent). The dismiss-X (2026-07-10) STORES the decline: ignoring

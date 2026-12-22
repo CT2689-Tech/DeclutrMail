@@ -370,8 +370,7 @@ function finding(url, rule, severity, before, after, category = 'technical') {
     after,
     nextAction: actionFor[rule],
     evidence: 'anonymous_static_http',
-    approvalRequired:
-      category === 'content' ? ['Content sign-off', 'founder publication approval'] : [],
+    approvalRequired: category === 'content' ? ['founder publication approval'] : [],
   };
 }
 
@@ -591,7 +590,7 @@ export function searchOpportunities(evidence, now = new Date().toISOString()) {
       evidenceRef: latest.source,
       observedPeriod: [latest.periodStart, latest.periodEnd],
       rationale: `Query ${row.query}: ${row.impressions} impressions, ${row.clicks} clicks, average position ${row.position}. Investigation candidate, not a forecast.`,
-      approvalRequired: ['Content sign-off', 'founder publication approval'],
+      approvalRequired: ['founder publication approval'],
     }));
 }
 
@@ -626,7 +625,7 @@ export function weeklyReview(state, now) {
       'Google web and AI impressions overlap; never sum them.',
       'Compare non-overlapping closed windows; small changes do not establish causation.',
       'AI mentions, citations and recommendations are separate sample rates, not traffic or conversions.',
-      'Publishing and outreach require specific approval; Content sign-off also applies to live copy.',
+      'Publishing and outreach require specific founder approval.',
     ],
   };
 }
@@ -913,10 +912,7 @@ export async function execute(command, options, dependencies = {}) {
         rationale: doc.rationale,
         evidenceRef: doc.evidenceRef,
         rule: 'reviewed_proposal',
-        approvalRequired: [
-          'founder approval before publication or outreach',
-          'Content sign-off for live words',
-        ],
+        approvalRequired: ['founder approval before publication or outreach'],
       };
       state.backlog = mergeBacklog(state.backlog, [item], now);
     } else if (command === 'task') {
