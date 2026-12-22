@@ -1,12 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as ApiClient from '@/lib/api/client';
 import { ApiError } from '@/lib/api/client';
 import { ProWaitlistForm } from './pro-waitlist-form';
 
 const { post, track } = vi.hoisted(() => ({ post: vi.fn(), track: vi.fn(async () => undefined) }));
 vi.mock('@/lib/api/client', async (original) => ({
-  ...(await original<typeof import('@/lib/api/client')>()),
+  ...(await original<typeof ApiClient>()),
   apiPost: post,
 }));
 vi.mock('@/lib/posthog', () => ({ track }));
