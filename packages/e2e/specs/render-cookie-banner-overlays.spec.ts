@@ -70,7 +70,8 @@ const css =
 test.use({ storageState: { cookies: [], origins: [] } });
 
 for (const viewport of [
-  { width: 1024, height: 520 },
+  // Short enough that both overlays reach down over the cookie banner.
+  { width: 1024, height: 480 },
   { width: 320, height: 568 },
 ]) {
   test(`Activity View results receives clicks over the cookie banner at ${viewport.width}px`, async ({

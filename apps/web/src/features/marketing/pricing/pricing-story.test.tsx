@@ -69,6 +69,10 @@ describe('below the plan cards', () => {
     const { container } = render(<PricingStory locale="usd" now={NOW} />);
     const target = container.querySelector<HTMLElement>('#pro-waitlist');
     expect(target).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Join the Pro waitlist' })).toHaveAttribute(
+      'href',
+      '/pricing#pro-waitlist',
+    );
     expect(within(target!).getByLabelText('Email')).toBeInTheDocument();
     expect(within(target!).getByRole('button', { name: 'Join the waitlist' })).toBeEnabled();
   });

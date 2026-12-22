@@ -144,6 +144,12 @@ export function PricingStory({
         ))}
       </div>
       <PricingTrustSlot />
+      <p className="dm-pricing-pro-row">
+        {fillStory(WS1_COPY['pricing.proRow'], locale)}{' '}
+        <Link href="/pricing#pro-waitlist">
+          {fillStory(WS1_COPY['pricing.proRow.link'], locale)}
+        </Link>
+      </p>
       <div className="dm-pricing-details">
         <section className="dm-pricing-panel">
           <h2>{fillStory(WS1_COPY['pricing.counts.title'], locale)}</h2>

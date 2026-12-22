@@ -376,6 +376,14 @@
 
 /* ── Below the plan cards ───────────────────────────────── */
 
+.dm-pricing-pro-row {
+  margin: 28px 0 0;
+  color: var(--dm-fg-soft);
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: center;
+}
+
 .dm-pricing-details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -418,6 +426,7 @@
 }
 
 .dm-pricing-panel a,
+.dm-pricing-pro-row a,
 .dm-pricing-faq a {
   color: var(--dm-primary);
   font-weight: 600;
