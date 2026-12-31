@@ -45,6 +45,7 @@ it('confirms the current backend owns the exact lock without reentering and stop
 });
 it('leaves standby only after acquisition and checks ownership again after activation', async () => {
   vi.useFakeTimers();
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   const standby = vi.fn();
   const session = {
     freshHeartbeat: vi.fn().mockResolvedValue(true),
@@ -57,6 +58,7 @@ it('leaves standby only after acquisition and checks ownership again after activ
   await vi.advanceTimersByTimeAsync(100);
   expect(ready).not.toHaveBeenCalled();
   expect(standby).toHaveBeenCalledWith(true);
+  expect(log).toHaveBeenCalledWith(JSON.stringify({ kind: 'worker.standby' }));
   await vi.advanceTimersByTimeAsync(500);
   await admitted;
   expect(standby).toHaveBeenLastCalledWith(false);
@@ -67,6 +69,7 @@ it('leaves standby only after acquisition and checks ownership again after activ
 });
 it('does not present a stale owner as healthy and retries pool exhaustion before standby', async () => {
   vi.useFakeTimers();
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   const standby = vi.fn();
   const session = {
     freshHeartbeat: vi.fn().mockResolvedValue(false),
@@ -80,4 +83,5 @@ it('does not present a stale owner as healthy and retries pool exhaustion before
   await work;
   expect(open).toHaveBeenCalledTimes(2);
   expect(standby).not.toHaveBeenCalledWith(true);
+  expect(log).not.toHaveBeenCalledWith(JSON.stringify({ kind: 'worker.standby' }));
 });

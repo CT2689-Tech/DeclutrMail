@@ -5,9 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { encryptReport, validatePublicKey } from './sentry-private-triage.mjs';
 
 const PROJECT = 'declutrmail-ai-prod';
-const SERVICE = 'declutrmail-worker';
-const PARENT = `projects/${PROJECT}/locations/us-west1/services/${SERVICE}`;
-const REVISION = /^declutrmail-worker-\d{5}-[a-z0-9]{3}$/;
+const SERVICE = 'declutrmail-worker-pool';
+const PARENT = `projects/${PROJECT}/locations/us-west1/workerPools/${SERVICE}`;
+const REVISION = /^declutrmail-worker-pool-\d{5}-[a-z0-9]{3}$/;
 const SHA = /^[a-f0-9]{40}$/;
 const IMAGE =
   /^us-central1-docker\.pkg\.dev\/declutrmail-ai-prod\/declutrmail\/api(?:@sha256:[a-f0-9]{64}|:[a-f0-9]{40})$/;
@@ -109,9 +109,9 @@ export function projectRouting(raw) {
         (percent !== undefined && (!Number.isInteger(percent) || percent < 0 || percent > 100)) ||
         (allocation !== undefined &&
           ![
-            'TRAFFIC_TARGET_ALLOCATION_TYPE_UNSPECIFIED',
-            'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST',
-            'TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION',
+            'INSTANCE_SPLIT_ALLOCATION_TYPE_UNSPECIFIED',
+            'INSTANCE_SPLIT_ALLOCATION_TYPE_LATEST',
+            'INSTANCE_SPLIT_ALLOCATION_TYPE_REVISION',
           ].includes(allocation))
       ) {
         rejectedTargets++;
@@ -132,16 +132,18 @@ export function projectRouting(raw) {
     reconciling: typeof raw.reconciling === 'boolean' ? raw.reconciling : null,
     latestCreatedRevision: scopedRevision(raw.latestCreatedRevision),
     latestReadyRevision: scopedRevision(raw.latestReadyRevision),
-    desiredTraffic: targets(raw.traffic),
-    observedTraffic: targets(raw.trafficStatuses),
+    scalingMode: raw.scaling?.scalingMode === 'MANUAL' ? 'MANUAL' : null,
+    manualInstanceCount: number(raw.scaling?.manualInstanceCount),
+    desiredTraffic: targets(raw.instanceSplits),
+    observedTraffic: targets(raw.instanceSplitStatuses),
   };
 }
 
 function inScope(resource) {
   return (
-    resource?.type === 'cloud_run_revision' &&
+    resource?.type === 'cloud_run_worker_pool' &&
     resource.labels?.project_id === PROJECT &&
-    resource.labels?.service_name === SERVICE &&
+    resource.labels?.worker_pool_name === SERVICE &&
     revision(resource.labels?.revision_name)
   );
 }
@@ -292,7 +294,7 @@ export async function collectWorkerDiagnosis({ start, end, request, now = Date.n
       maximumRequests: 10,
     },
     interpretation:
-      'A bounded worker-service sample. HTTP traffic is not background-job ownership. Missing, rejected or truncated records do not establish absence. Routing and revision metadata are current; metrics and logs cover only the requested interval. Omitted traffic percentages are preserved as null, without synthesizing provider defaults. No zero-instance, customer/job correlation or provider quota reason is asserted.',
+      'A bounded worker pool sample. Instance allocation does not prove background-job ownership. Missing, rejected or truncated records do not establish absence. Routing and revision metadata are current; metrics and logs cover only the requested interval. Omitted traffic percentages are preserved as null, without synthesizing provider defaults. No zero-instance, customer/job correlation or provider quota reason is asserted.',
   };
   const attempt = async (fn) => {
     try {
@@ -320,7 +322,7 @@ export async function collectWorkerDiagnosis({ start, end, request, now = Date.n
   );
   const logs = {
     resourceNames: [`projects/${PROJECT}`],
-    filter: `resource.type="cloud_run_revision" AND resource.labels.service_name="${SERVICE}" AND timestamp>="${start}" AND timestamp<"${end}" AND (jsonPayload.kind=~"^(worker[.](retry_scheduled|started|failed|succeeded)|ops[.]sync_attempt)$" OR textPayload:"worker.retry_scheduled" OR textPayload:"worker.started" OR textPayload:"worker.failed" OR textPayload:"worker.succeeded" OR textPayload:"ops.sync_attempt")`,
+    filter: `resource.type="cloud_run_worker_pool" AND resource.labels.worker_pool_name="${SERVICE}" AND timestamp>="${start}" AND timestamp<"${end}" AND (jsonPayload.kind=~"^(worker[.](retry_scheduled|started|failed|succeeded)|ops[.]sync_attempt)$" OR textPayload:"worker.retry_scheduled" OR textPayload:"worker.started" OR textPayload:"worker.failed" OR textPayload:"worker.succeeded" OR textPayload:"ops.sync_attempt")`,
     orderBy: 'timestamp asc',
     pageSize: 500,
   };
@@ -335,7 +337,7 @@ export async function collectWorkerDiagnosis({ start, end, request, now = Date.n
   );
   const metrics = new URL(`https://monitoring.googleapis.com/v3/projects/${PROJECT}/timeSeries`);
   metrics.search = new URLSearchParams({
-    filter: `metric.type="run.googleapis.com/container/instance_count" AND resource.type="cloud_run_revision" AND resource.labels.service_name="${SERVICE}"`,
+    filter: `metric.type="run.googleapis.com/container/instance_count" AND resource.type="cloud_run_worker_pool" AND resource.labels.worker_pool_name="${SERVICE}"`,
     'interval.startTime': start,
     'interval.endTime': end,
     view: 'FULL',

@@ -1,3 +1,4 @@
+import { serviceState, allocation } from '../../scripts/release-pool.mjs';
 import { workerPreflight } from './worker-pool-preflight.mjs';
 import { pathToFileURL } from 'node:url';
 import { finiteNumber, gcpSend } from '../../scripts/infra-observability.mjs';
@@ -66,7 +67,14 @@ export async function audit(send, mode, log = console.log) {
         role;
       const service = await send(url);
       checkService(service, role);
-      if (role === 'worker') worker = service.trafficStatuses[0].revision;
+      if (role === 'worker') {
+        if (!serviceState(service).stopped) throw Error('Legacy worker still enabled');
+        worker = allocation(
+          await send(
+            url.replace('/services/declutrmail-worker', '/workerPools/declutrmail-worker-pool'),
+          ),
+        );
+      }
       log(role + ' routing OK');
     } catch {
       log(

@@ -139,6 +139,12 @@ cloud_run_state() {
   local svc=$1
   local rev_json env_json traffic_json svc_region
   svc_region=$(region_for "$svc")
+  if [[ $svc == declutrmail-worker ]]; then
+    # Read the allocated revision, not merely the newest template. Preserve the
+    # snapshot consumer's traffic shape for the 100% instance split.
+    node scripts/release-pool.mjs --snapshot || printf 'null'
+    return
+  fi
   rev_json=$(safe_gcloud gcloud run revisions list \
     --service="$svc" --project="$PROJECT" --region="$svc_region" \
     --limit=1 \

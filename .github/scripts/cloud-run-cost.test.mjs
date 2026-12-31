@@ -46,11 +46,8 @@ test('one failed read does not hide the other service and public output omits pr
   const output = [];
   const ok = await audit(
     async (url) => {
-      if (url.endsWith('worker'))
-        return {
-          ...ready,
-          trafficStatuses: [{ revision: 'declutrmail-worker-123', percent: 100 }],
-        };
+      if (url.endsWith('worker')) return stopped;
+      if (url.endsWith('worker-pool')) return pool;
       throw new Error('private');
     },
     'routes',
@@ -69,9 +66,7 @@ test('missing Monitoring prevents a clean preflight without masking the independ
     const send = async (url) => {
       if (url.includes('/timeSeries?')) throw new Error('HTTP 403');
       if (url.endsWith('queries')) return sample(7, 0, 40, 11, -2);
-      return url.endsWith('api')
-        ? ready
-        : { ...ready, trafficStatuses: [{ revision: 'declutrmail-worker-123', percent: 100 }] };
+      return url.endsWith('api') ? ready : url.endsWith('worker') ? stopped : pool;
     };
     assert.equal(await audit(send, 'preflight', (v) => output.push(v)), false);
     assert.match(output.join(' '), /monitoring.timeSeries.list/);
@@ -91,93 +86,63 @@ test('missing Monitoring prevents a clean preflight without masking the independ
   }
 });
 
-test('manual worker checks prove activity, exercise pool validation only and isolate provider errors', async () => {
-  const { workerPreflight } = await import('./worker-pool-preflight.mjs');
-  const calls = [],
-    messages = [];
-  const access = async (url, method = 'GET', body) => {
-    calls.push({ url, method, body });
-    if (url.includes('/timeSeries?'))
-      return {
-        timeSeries: [
-          {
-            resource: { labels: { revision_name: 'declutrmail-worker-123' } },
-            points: [
-              { interval: { endTime: new Date().toISOString() }, value: { int64Value: '1' } },
-            ],
-          },
-        ],
-      };
-    if (url.includes('entries:list')) return {};
-    if (url.includes('/revisions/'))
-      return {
-        name: url.split('/v2/')[1],
-        containers: [
-          {
-            image:
-              'us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:' +
-              'a'.repeat(64),
-            env: [{ name: 'TEST_PRIVATE', value: 'private' }],
-          },
-        ],
-      };
-    if (url.includes('workerPools?'))
-      return {
-        metadata: {
-          ...body,
-          scaling: { ...body.scaling, scalingMode: 'MANUAL' },
-          '@type': 'type.googleapis.com/google.cloud.run.v2.WorkerPool',
-          name: 'projects/declutrmail-ai-prod/locations/us-west1/workerPools/declutrmail-worker-pool',
-          terminalCondition: { state: 'CONDITION_PENDING' },
-        },
-      };
-    throw new Error('unplanned read');
-  };
-  const run = (send) => workerPreflight(send, 'declutrmail-worker-123', (m) => messages.push(m));
-  assert.equal(await run(access), true);
-  const candidate = calls.find((c) => c.url.includes('workerPools?'));
-  assert.equal(new URL(candidate.url).searchParams.get('validateOnly'), 'true');
-  assert.equal(candidate.body.scaling.manualInstanceCount, 0);
-  assert.deepEqual(
-    candidate.body.template.containers[0].env.find((e) => e.name === 'WORKER_ADMISSION_HELD'),
-    { name: 'WORKER_ADMISSION_HELD', value: 'true' },
-  );
-  assert.doesNotMatch(JSON.stringify(candidate), /TEST_PRIVATE|private/);
-  const { metadata } = await access(candidate.url, 'POST', candidate.body);
-  for (const reply of [
-    { done: true, response: {} },
-    { metadata: { ...metadata, name: 'wrong' } },
-    { metadata: { ...metadata, scaling: { scalingMode: 'MANUAL', manualInstanceCount: 1 } } },
-    { metadata: { ...metadata, terminalCondition: { state: 'CONDITION_FAILED' } } },
-    { metadata: { ...metadata, template: { containers: [] } } },
+const stopped = {
+  ...ready,
+  scaling: { scalingMode: 'MANUAL', manualInstanceCount: 0 },
+  trafficStatuses: [{ revision: 'declutrmail-worker-00352-xyz', percent: 100 }],
+};
+const revision = 'declutrmail-worker-pool-00001-xyz';
+const pool = {
+  ...ready,
+  scaling: { scalingMode: 'MANUAL', manualInstanceCount: 1 },
+  instanceSplitStatuses: [{ revision, percent: 100 }],
+};
+test('active old service or duplicate pool fails even when routing looks healthy', async () => {
+  for (const [s, p, ok] of [
+    [stopped, pool, true],
+    [{ ...stopped, scaling: { scalingMode: 'AUTOMATIC', minInstanceCount: 1 } }, pool, false],
+    [stopped, { ...pool, scaling: { manualInstanceCount: 2 } }, false],
   ]) {
     assert.equal(
-      await run((url, ...args) => (url.includes('workerPools?') ? reply : access(url, ...args))),
-      false,
+      await audit(
+        async (url) => (url.endsWith('worker') ? s : url.endsWith('worker-pool') ? p : ready),
+        'routes',
+        () => {},
+      ),
+      ok,
     );
   }
-  const current = await access('/timeSeries?');
-  const duplicate = { timeSeries: [...current.timeSeries, ...current.timeSeries] };
-  for (const reply of [duplicate, {}, { timeSeries: [] }, { nextPageToken: 'more' }])
+});
+test('manual worker checks require pool instance metrics and repeated recovery', async () => {
+  const { workerPreflight } = await import('./worker-pool-preflight.mjs');
+  const series = {
+    resource: { labels: { revision_name: revision } },
+    points: [{ interval: { endTime: new Date().toISOString() }, value: { int64Value: '1' } }],
+  };
+  const logs = {
+    entries: [90000, 30000].map((ms) => ({
+      timestamp: new Date(Date.now() - ms).toISOString(),
+      jsonPayload: { kind: 'worker.checkout_recovery_ack' },
+    })),
+  };
+  for (const [metrics, records, ok] of [
+    [{ timeSeries: [series] }, logs, true],
+    [{ timeSeries: [series] }, {}, false],
+    [{ timeSeries: [series, series] }, logs, false],
+    [{}, logs, false],
+  ]) {
+    const calls = [];
     assert.equal(
-      await run((url, ...args) => (url.includes('/timeSeries?') ? reply : access(url, ...args))),
-      false,
+      await workerPreflight(
+        async (url, method, body) => {
+          calls.push(body?.filter ?? new URL(url).searchParams.get('filter'));
+          return method === 'POST' ? records : metrics;
+        },
+        revision,
+        () => {},
+      ),
+      ok,
     );
-  assert.equal(
-    await run((url, ...args) =>
-      url.includes('workerPools?')
-        ? { done: true, error: { message: 'private' } }
-        : access(url, ...args),
-    ),
-    false,
-  );
-  assert.equal(
-    await run((url, ...args) => {
-      if (url.includes('entries:list')) throw new Error('HTTP 403 private');
-      return access(url, ...args);
-    }),
-    false,
-  );
-  assert.match(messages.join(' '), /logging.logEntries.list.*403/);
-  assert.doesNotMatch(messages.join(' '), /private/);
+    assert.ok(calls.length === 2 && calls.every((c) => c.includes('cloud_run_worker_pool')));
+  }
 });

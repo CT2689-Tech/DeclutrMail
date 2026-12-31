@@ -1,3 +1,4 @@
+import { expandConditions } from './worker-pool-monitoring.mjs';
 /** Bounded, main-only rollout of notification routing; no app, mailbox, or billing writes. */
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -177,11 +178,21 @@ export function routingPlan(policies, checks, channel) {
   return policiesToRoute.map((p) => {
     const value = coverageNotifications(p, checkId);
     if (p.displayName === 'Mailbox stuck: broken past grace window, unnoticed') {
-      if (value.conditions?.length !== 1 || !value.conditions[0].conditionThreshold)
-        throw new Error('Unexpected stuck-mailbox condition');
-      // Preserve the existing condition identity, durations, and per-mailbox grouping.
-      value.conditions[0].conditionThreshold.filter =
-        stuckMailboxPolicy().conditions[0].conditionThreshold.filter;
+      // Keep both condition IDs, durations and per-mailbox grouping.
+      const desired = expandConditions(stuckMailboxPolicy().conditions);
+      const seen = new Set();
+      for (const c of value.conditions ?? []) {
+        const type = /resource.type="(cloud_run_revision|cloud_run_worker_pool)"/.exec(
+          c.conditionThreshold?.filter,
+        )?.[1];
+        const template =
+          type &&
+          desired.find((d) => d.conditionThreshold.filter.includes('resource.type="' + type + '"'));
+        if (!template || seen.has(type)) throw Error('Unexpected stuck-mailbox condition');
+        seen.add(type);
+        c.conditionThreshold.filter = template.conditionThreshold.filter;
+      }
+      if (!seen.has('cloud_run_revision')) throw Error('Missing stuck-mailbox condition');
     }
     // Keep service and diagnostic dimensions, dropping deployment identities only.
     for (const c of value.conditions ?? []) {
@@ -191,8 +202,10 @@ export function routingPlan(policies, checks, channel) {
         a.groupByFields = a.groupByFields.filter(
           (f) => !/resource\.label\.(revision_name|configuration_name|location)$/.test(f),
         );
-        if (!a.groupByFields.includes('resource.label.service_name'))
-          a.groupByFields.push('resource.label.service_name');
+        const resource = c.conditionThreshold.filter.includes('cloud_run_worker_pool')
+          ? 'resource.label.worker_pool_name'
+          : 'resource.label.service_name';
+        if (!a.groupByFields.includes(resource)) a.groupByFields.push(resource);
       }
     }
     return {

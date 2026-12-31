@@ -1,3 +1,4 @@
+import { inspect } from './release-pool.mjs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -62,7 +63,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!['before', 'after'].includes(mode)) throw new Error('Expected before or after');
   for (const role of ['api', 'worker']) {
     try {
-      await verifyMinimum(role, mode === 'after');
+      if (role === 'worker') {
+        const live = await inspect();
+        if (mode === 'after' && !live.revision) throw Error('Pool not active');
+      } else await verifyMinimum(role, mode === 'after');
       console.log(role + ' ' + mode + ' deployment checks passed');
     } catch {
       console.error(

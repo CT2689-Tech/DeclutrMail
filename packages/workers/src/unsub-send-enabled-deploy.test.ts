@@ -46,7 +46,9 @@ function envBlocksByService(workflow: string): Map<string, EnvBlock> {
   // `--set-env-vars="…"`. Anchoring on the deploy line rather than counting
   // occurrences file-wide is the point: two vars in ONE block would satisfy a
   // file-wide count while leaving the other service unprotected.
-  const deploys = [...workflow.matchAll(/gcloud run deploy (\S+)/g)];
+  const deploys = [
+    ...workflow.matchAll(/(?:gcloud run deploy|node scripts\/release-pool\.mjs) (\S+)/g),
+  ];
   for (const [i, deploy] of deploys.entries()) {
     // Bound the search at the NEXT deploy, never at end-of-file. Searching to
     // EOF means a service with no `--set-env-vars` of its own silently adopts
@@ -76,7 +78,7 @@ function envBlocksByService(workflow: string): Map<string, EnvBlock> {
 }
 
 const BLOCKS = envBlocksByService(WORKFLOW);
-const SEND_SERVICES = ['declutrmail-api', 'declutrmail-worker'] as const;
+const SEND_SERVICES = ['declutrmail-api', 'declutrmail-worker-pool'] as const;
 
 describe('UNSUB_SEND_ENABLED survives deployment', () => {
   it('finds both deploys — the parse itself must not come back empty', () => {

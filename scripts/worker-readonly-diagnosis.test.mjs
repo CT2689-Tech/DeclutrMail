@@ -20,16 +20,16 @@ import {
 const now = Date.parse('2026-11-25T17:00:00Z');
 const window = { start: '2026-11-24T01:00:00Z', end: '2026-11-24T03:00:00Z' };
 const resource = {
-  type: 'cloud_run_revision',
+  type: 'cloud_run_worker_pool',
   labels: {
     project_id: 'declutrmail-ai-prod',
-    service_name: 'declutrmail-worker',
-    revision_name: 'declutrmail-worker-00339-t6d',
+    worker_pool_name: 'declutrmail-worker-pool',
+    revision_name: 'declutrmail-worker-pool-00339-t6d',
   },
 };
 const secret = 'private@example.invalid Bearer SECRET marker';
 const rawRevision = {
-  name: 'projects/declutrmail-ai-prod/locations/us-west1/services/declutrmail-worker/revisions/declutrmail-worker-00339-t6d',
+  name: 'projects/declutrmail-ai-prod/locations/us-west1/workerPools/declutrmail-worker-pool/revisions/declutrmail-worker-pool-00339-t6d',
   createTime: '2026-11-22T07:08:10Z',
   containers: [
     {
@@ -72,16 +72,17 @@ const keys = generateKeyPairSync('rsa', {
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 });
 
-const parent = 'projects/declutrmail-ai-prod/locations/us-west1/services/declutrmail-worker';
+const parent =
+  'projects/declutrmail-ai-prod/locations/us-west1/workerPools/declutrmail-worker-pool';
 const rawRouting = {
   name: parent,
   generation: '7',
   observedGeneration: '7',
   latestReadyRevision: rawRevision.name,
-  traffic: [{ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST', percent: 100 }],
-  trafficStatuses: [
-    { revision: 'declutrmail-worker-00313-6d9', tag: 'old-worker', uri: secret },
-    { revision: 'declutrmail-worker-00339-t6d', percent: 100 },
+  instanceSplits: [{ type: 'INSTANCE_SPLIT_ALLOCATION_TYPE_LATEST', percent: 100 }],
+  instanceSplitStatuses: [
+    { revision: 'declutrmail-worker-pool-00313-6d9', tag: 'old-worker', uri: secret },
+    { revision: 'declutrmail-worker-pool-00339-t6d', percent: 100 },
   ],
   template: { containers: [{ env: [{ name: 'SECRET', value: secret }] }] },
 };
@@ -106,19 +107,19 @@ test('collector retains current desired and observed routing separately from his
 });
 
 test('routing excludes environment, URLs and malformed targets; missing percentages are not zero', () => {
-  assert.equal(projectRouting({ ...rawRouting, name: 'projects/other/services/worker' }), null);
+  assert.equal(projectRouting({ ...rawRouting, name: 'projects/other/workerPools/worker' }), null);
   const value = projectRouting({
     ...rawRouting,
-    traffic: undefined,
-    trafficStatuses: [
-      ...rawRouting.trafficStatuses,
+    instanceSplits: undefined,
+    instanceSplitStatuses: [
+      ...rawRouting.instanceSplitStatuses,
       { revision: rawRevision.name.replace('declutrmail-ai-prod', 'other-project'), percent: 1 },
-      { revision: 'declutrmail-worker-00313-6d9', tag: secret },
-      { revision: 'declutrmail-worker-00313-6d9', percent: 101 },
-      { revision: 'declutrmail-worker-00313-6d9', percent: true },
+      { revision: 'declutrmail-worker-pool-00313-6d9', tag: secret },
+      { revision: 'declutrmail-worker-pool-00313-6d9', percent: 101 },
+      { revision: 'declutrmail-worker-pool-00313-6d9', percent: true },
       'invalid-target',
       {},
-      { revision: `${parent}/revisions/unexpected/declutrmail-worker-00313-6d9` },
+      { revision: `${parent}/revisions/unexpected/declutrmail-worker-pool-00313-6d9` },
     ],
   });
   assert.equal(value.desiredTraffic, null);
@@ -128,13 +129,13 @@ test('routing excludes environment, URLs and malformed targets; missing percenta
   assert.equal(
     projectRouting({
       ...rawRouting,
-      trafficStatuses: [{ revision: 'declutrmail-worker-00313-6d9', percent: 0 }],
+      instanceSplitStatuses: [{ revision: 'declutrmail-worker-pool-00313-6d9', percent: 0 }],
     }).observedTraffic.records[0].percent,
     0,
   );
   assert.ok(!JSON.stringify(value).includes(secret));
-  assert.throws(() => projectRouting({ ...rawRouting, trafficStatuses: {} }));
-  assert.throws(() => projectRouting({ ...rawRouting, traffic: Array(101).fill({}) }));
+  assert.throws(() => projectRouting({ ...rawRouting, instanceSplitStatuses: {} }));
+  assert.throws(() => projectRouting({ ...rawRouting, instanceSplits: Array(101).fill({}) }));
 });
 
 test('closed bounded UTC interval rejects injection, invalid calendar dates and future or old data', () => {
@@ -178,7 +179,7 @@ test('logs enforce scope and exact window boundaries while retaining zero and fa
     projectLog(
       {
         ...rawLog,
-        resource: { ...resource, labels: { ...resource.labels, service_name: 'other' } },
+        resource: { ...resource, labels: { ...resource.labels, worker_pool_name: 'other' } },
       },
       window,
     ),
@@ -271,7 +272,9 @@ test('collector makes only fixed reads and preserves unavailable sections rather
   assert.deepEqual(report.logs, { status: 'unavailable', httpStatus: 403, reason: 'read_failed' });
   assert.equal(report.instances.records[0].points[0].instances, 2);
   assert.equal(calls.length, 4);
-  assert.ok(calls[2].body.filter.includes('resource.labels.service_name="declutrmail-worker"'));
+  assert.ok(
+    calls[2].body.filter.includes('resource.labels.worker_pool_name="declutrmail-worker-pool"'),
+  );
   assert.deepEqual(calls[2].body.resourceNames, ['projects/declutrmail-ai-prod']);
   assert.equal(report.routing.status, 'unavailable');
   assert.ok(!JSON.stringify(report).includes(secret));
@@ -339,7 +342,7 @@ test('authenticated request refuses host, service and method drift before sendin
   });
   for (const url of [
     'https://evil.invalid/',
-    'https://run.googleapis.com/v2/projects/other/locations/us-west1/services/declutrmail-worker/revisions',
+    'https://run.googleapis.com/v2/projects/other/locations/us-west1/workerPools/declutrmail-worker-pool/revisions',
     'http://logging.googleapis.com/v2/entries:list',
   ])
     await assert.rejects(() => request(url));
@@ -378,7 +381,7 @@ test('projected evidence roundtrips through the existing authenticated infra env
           : { timeSeries: [rawSeries] },
   });
   const envelope = encryptReport(report, keys.publicKey, 'infra-readonly');
-  assert.ok(!JSON.stringify(envelope).includes('declutrmail-worker'));
+  assert.ok(!JSON.stringify(envelope).includes('declutrmail-worker-pool'));
   const key = privateDecrypt(
     { key: keys.privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
     Buffer.from(envelope.wrappedKey, 'base64'),

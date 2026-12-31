@@ -694,7 +694,7 @@ function readLogs(filter, project, limit = QUERY_LIMIT) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const window =
-    `resource.type="cloud_run_revision" AND timestamp>="${args.since}"` +
+    `(resource.type="cloud_run_revision" OR (resource.type="cloud_run_worker_pool" AND resource.labels.worker_pool_name="declutrmail-worker-pool")) AND timestamp>="${args.since}"` +
     (args.until ? ` AND timestamp<="${args.until}"` : '');
   const truncated = [];
   const read = (label, filter) => {
@@ -730,7 +730,7 @@ function main() {
       const from = new Date(t(begins[0]) - 60_000).toISOString();
       initialWorkerRows = normalize(
         readLogs(
-          `resource.type="cloud_run_revision" AND timestamp>="${from}"` +
+          `(resource.type="cloud_run_revision" OR (resource.type="cloud_run_worker_pool" AND resource.labels.worker_pool_name="declutrmail-worker-pool")) AND timestamp>="${from}"` +
             (args.until ? ` AND timestamp<="${args.until}"` : '') +
             ' AND jsonPayload.worker="InitialSyncWorker"',
           args.project,

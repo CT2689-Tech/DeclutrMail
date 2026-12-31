@@ -257,7 +257,7 @@ test('workflow gates worker boot through HTTP, preserves production OAuth identi
     new URL('../.github/workflows/deploy-cloud-run.yml', import.meta.url),
     'utf8',
   );
-  assert.match(workflow, /--startup-probe="httpGet.path=\/,httpGet.port=8080/);
+  assert.match(workflow, /release-pool\.mjs declutrmail-worker-pool/);
   assert.match(workflow, /--liveness-probe="httpGet.path=\/api\/healthz/);
   assert.match(workflow, /node scripts\/deploy-api-safely.mjs/);
   assert.match(
@@ -265,7 +265,7 @@ test('workflow gates worker boot through HTTP, preserves production OAuth identi
     /GOOGLE_REDIRECT_URI=https:\/\/api.declutrmail.com\/api\/auth\/google\/callback/,
   );
   const worker = workflow.slice(
-    workflow.indexOf('gcloud run deploy declutrmail-worker'),
+    workflow.indexOf('node scripts/release-pool.mjs declutrmail-worker-pool'),
     workflow.indexOf('- name: Deploy declutrmail-api'),
   );
   assert.doesNotMatch(worker, /--no-traffic|--tag=/);
@@ -520,10 +520,11 @@ test('workflow keeps the verified API selector and runs preflight before build a
   assert.match(workflow, /API_DB_DRIVER=\$API_DB_DRIVER/);
   assert.ok(workflow.indexOf('--check-driver=') < workflow.indexOf('docker build --platform'));
   assert.ok(
-    workflow.indexOf('--check-driver=') < workflow.indexOf('gcloud run deploy declutrmail-worker'),
+    workflow.indexOf('--check-driver=') <
+      workflow.indexOf('node scripts/release-pool.mjs declutrmail-worker-pool'),
   );
   const worker = workflow.slice(
-    workflow.indexOf('gcloud run deploy declutrmail-worker'),
+    workflow.indexOf('node scripts/release-pool.mjs declutrmail-worker-pool'),
     workflow.indexOf('- name: Deploy declutrmail-api'),
   );
   assert.doesNotMatch(worker, /API_DB_DRIVER=/);

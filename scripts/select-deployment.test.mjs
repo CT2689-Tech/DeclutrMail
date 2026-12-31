@@ -62,7 +62,7 @@ test('worker is right-sized to 1 vCPU / 1 GiB with restored drain delays and unc
     'utf8',
   );
   const notesStart = source.indexOf('# Launch sizing (C1, D193)');
-  const workerStart = source.indexOf('gcloud run deploy declutrmail-worker');
+  const workerStart = source.indexOf('node scripts/release-pool.mjs declutrmail-worker-pool');
   const apiStart = source.indexOf(
     'node scripts/deploy-api-safely.mjs gcloud run deploy declutrmail-api',
   );
@@ -72,10 +72,7 @@ test('worker is right-sized to 1 vCPU / 1 GiB with restored drain delays and unc
   const api = source.slice(apiStart);
   assert.match(notes, /revisit Nov 10/);
   assert.match(notes, /user-facing 10s\/60s and cron 60s\/300s/);
-  assert.match(
-    worker,
-    /--min=1 \\\n\s+--min-instances=default \\\n\s+--max-instances=1 \\\n\s+--memory=1Gi \\\n\s+--cpu=1 \\/,
-  );
+  assert.match(worker, /--instances=1 \\\n\s+--memory=1Gi \\\n\s+--cpu=1 \\/);
   assert.match(worker, /WORKER_DRAIN_DELAY_SEC=10\|/);
   assert.match(worker, /WORKER_STALLED_INTERVAL_MS=60000\|/);
   assert.match(worker, /WORKER_CRON_DRAIN_DELAY_SEC=60\|/);

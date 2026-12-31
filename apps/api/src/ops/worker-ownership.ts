@@ -18,9 +18,15 @@ export async function admitWorker(
     onRetry: () => console.warn(JSON.stringify({ kind: 'worker.ownership_pool_full' })),
   });
   const deadline = performance.now() + 180_000;
+  let announcedAt = -Infinity;
   while (!(await session.acquire())) {
     if (performance.now() >= deadline) return fatal();
-    standby(await session.freshHeartbeat());
+    const fresh = await session.freshHeartbeat();
+    standby(fresh);
+    if (fresh && performance.now() - announcedAt >= 5000) {
+      console.log(JSON.stringify({ kind: 'worker.standby' }));
+      announcedAt = performance.now();
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   standby(false);
