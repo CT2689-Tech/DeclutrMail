@@ -52,3 +52,22 @@ it('leaves selectable text if clipboard permission is denied', async () => {
     screen.getByText('category:promotions older_than:1y', { selector: 'code' }),
   ).toBeInTheDocument();
 });
+
+it('uses both browser-restored filters for the displayed and copied search', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(<ArticlePage article={HOW_TO_ARTICLES['delete-all-promotions-emails-gmail']} />);
+  const scope = screen.getByLabelText<HTMLSelectElement>('Look for');
+  const age = screen.getByLabelText<HTMLSelectElement>('Older than');
+  // Back navigation restores form controls without dispatching a change event.
+  scope.value = 'is:unread';
+  age.value = '2y';
+  fireEvent(window, new Event('pageshow'));
+  await waitFor(() =>
+    expect(screen.getByText('is:unread older_than:2y', { selector: 'code' })).toBeInTheDocument(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Copy search' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('is:unread older_than:2y'));
+  expect(age.value).toBe('2y');
+  expect(scope.value).toBe('is:unread');
+});
