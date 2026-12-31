@@ -46,6 +46,8 @@ function harness({
       state = snapshot([{ revisionName: next, percent: 100 }], next);
       if (promotionFailure) throw new Error('CLI failed after applying promotion');
     }
+    if (command.includes('--to-revisions=declutrmail-api-original=100'))
+      state = snapshot([{ revisionName: 'declutrmail-api-original', percent: 100 }]);
     if (command.includes(`--to-revisions=${old}=100`)) {
       if (rollbackFailure) throw new Error('rollback failed');
       state = initial;
@@ -502,7 +504,10 @@ test('serving traffic changes during smoke cannot be overwritten by promotion', 
     }
     return result;
   };
-  await assert.rejects(deployApi(h.options), /changed during smoke/);
+  await assert.rejects(
+    deployApi({ ...h.options, firstActivationRollback: 'declutrmail-api-original=100' }),
+    /rollback could not be verified/,
+  );
   assert.ok(!h.calls.some((c) => c.some((a) => a.startsWith('--to-revisions='))));
 });
 
@@ -542,6 +547,7 @@ test('first CPU activation restores pre-verification timer on failure', async ()
   const h = harness({ smokeFailure: 2 });
   await assert.rejects(
     deployApi({ ...h.options, firstActivationRollback: 'declutrmail-api-original=100' }),
+    /smoke failed/,
   );
   assert.ok(h.calls.some((c) => c.includes('--to-revisions=declutrmail-api-original=100')));
 });

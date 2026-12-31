@@ -177,6 +177,7 @@ export async function deployApi({
   const driver = deploymentDriver(args);
   await assertServingDriver({ service: before, expected: driver, scope, run });
   log(`Previous API traffic (manual recovery if runner is terminated): ${rollback}`);
+  let promotedAssignment;
   let promotionAttempted = false;
   let failure;
   try {
@@ -229,6 +230,7 @@ export async function deployApi({
     if (trafficAssignment(await describe()) !== rollback)
       throw new Error('Serving traffic changed during smoke; refusing promotion');
     // Mark BEFORE invoking: a failed CLI response can follow an applied traffic change.
+    promotedAssignment = candidate.revisionName + '=100';
     promotionAttempted = true;
     await update(`--to-revisions=${candidate.revisionName}=100`);
     const promoted = await describe();
@@ -243,6 +245,9 @@ export async function deployApi({
     if (promotionAttempted || firstActivationRollback) {
       const restore = firstActivationRollback ?? rollback;
       try {
+        const current = trafficAssignment(await describe());
+        if (current !== rollback && current !== promotedAssignment)
+          throw Error('Traffic changed outside the release');
         await update(`--to-revisions=${restore}`);
         if (trafficAssignment(await describe()) !== restore)
           throw new Error('Rollback readback mismatch', { cause: error });
