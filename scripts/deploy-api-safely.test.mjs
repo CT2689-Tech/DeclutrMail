@@ -46,6 +46,8 @@ function harness({
       state = snapshot([{ revisionName: next, percent: 100 }], next);
       if (promotionFailure) throw new Error('CLI failed after applying promotion');
     }
+    if (command.includes('--to-revisions=declutrmail-api-original=100'))
+      state = snapshot([{ revisionName: 'declutrmail-api-original', percent: 100 }]);
     if (command.includes(`--to-revisions=${old}=100`)) {
       if (rollbackFailure) throw new Error('rollback failed');
       state = initial;
@@ -502,7 +504,10 @@ test('serving traffic changes during smoke cannot be overwritten by promotion', 
     }
     return result;
   };
-  await assert.rejects(deployApi(h.options), /changed during smoke/);
+  await assert.rejects(
+    deployApi({ ...h.options, firstActivationRollback: 'declutrmail-api-original=100' }),
+    /rollback could not be verified/,
+  );
   assert.ok(!h.calls.some((c) => c.some((a) => a.startsWith('--to-revisions='))));
 });
 
@@ -522,4 +527,27 @@ test('workflow keeps the verified API selector and runs preflight before build a
     workflow.indexOf('- name: Deploy declutrmail-api'),
   );
   assert.doesNotMatch(worker, /API_DB_DRIVER=/);
+});
+test('failed recovery evidence rolls the API back after successful HTTP smoke', async () => {
+  const h = harness();
+  await assert.rejects(
+    deployApi({
+      ...h.options,
+      verifyRecovery: async (rev) => {
+        assert.equal(rev, next);
+        throw Error('missing sweep');
+      },
+    }),
+    /missing sweep/,
+  );
+  assert.ok(h.calls.some((c) => c.includes('--to-revisions=' + old + '=100')));
+  assert.ok(h.calls.at(-1).includes('--remove-tags=verify-test'));
+});
+test('first CPU activation restores pre-verification timer on failure', async () => {
+  const h = harness({ smokeFailure: 2 });
+  await assert.rejects(
+    deployApi({ ...h.options, firstActivationRollback: 'declutrmail-api-original=100' }),
+    /smoke failed/,
+  );
+  assert.ok(h.calls.some((c) => c.includes('--to-revisions=declutrmail-api-original=100')));
 });

@@ -52,7 +52,8 @@ export async function verifyMinimum(role, after, read = describe) {
     metadata.annotations?.['run.googleapis.com/minScale'] !== '1' ||
     (settings?.['autoscaling.knative.dev/minScale'] ?? '0') !== '0' ||
     settings?.['autoscaling.knative.dev/maxScale'] !== (role === 'worker' ? '1' : '3') ||
-    settings?.['run.googleapis.com/cpu-throttling'] !== 'false'
+    (settings?.['run.googleapis.com/cpu-throttling'] ?? 'true') !==
+      (role === 'worker' ? 'false' : 'true')
   )
     throw new Error('Unexpected resource allocation');
 }
