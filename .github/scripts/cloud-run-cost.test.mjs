@@ -121,7 +121,16 @@ test('manual worker checks prove activity, exercise pool validation only and iso
           },
         ],
       };
-    if (url.includes('workerPools?')) return { done: true, response: {} };
+    if (url.includes('workerPools?'))
+      return {
+        metadata: {
+          ...body,
+          scaling: { ...body.scaling, scalingMode: 'MANUAL' },
+          '@type': 'type.googleapis.com/google.cloud.run.v2.WorkerPool',
+          name: 'projects/declutrmail-ai-prod/locations/us-west1/workerPools/declutrmail-worker-pool',
+          terminalCondition: { state: 'CONDITION_PENDING' },
+        },
+      };
     throw new Error('unplanned read');
   };
   const run = (send) => workerPreflight(send, 'declutrmail-worker-123', (m) => messages.push(m));
@@ -134,6 +143,19 @@ test('manual worker checks prove activity, exercise pool validation only and iso
     { name: 'WORKER_ADMISSION_HELD', value: 'true' },
   );
   assert.doesNotMatch(JSON.stringify(candidate), /TEST_PRIVATE|private/);
+  const { metadata } = await access(candidate.url, 'POST', candidate.body);
+  for (const reply of [
+    { done: true, response: {} },
+    { metadata: { ...metadata, name: 'wrong' } },
+    { metadata: { ...metadata, scaling: { scalingMode: 'MANUAL', manualInstanceCount: 1 } } },
+    { metadata: { ...metadata, terminalCondition: { state: 'CONDITION_FAILED' } } },
+    { metadata: { ...metadata, template: { containers: [] } } },
+  ]) {
+    assert.equal(
+      await run((url, ...args) => (url.includes('workerPools?') ? reply : access(url, ...args))),
+      false,
+    );
+  }
   const current = await access('/timeSeries?');
   const duplicate = { timeSeries: [...current.timeSeries, ...current.timeSeries] };
   for (const reply of [duplicate, {}, { timeSeries: [] }, { nextPageToken: 'more' }])

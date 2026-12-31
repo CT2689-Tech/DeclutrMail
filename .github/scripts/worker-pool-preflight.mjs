@@ -60,7 +60,7 @@ export async function workerPreflight(send, revision, log) {
       pageSize: 1,
     });
   });
-  await check('Worker pool validation', async () => {
+  await check('Worker pool template dry run (no runtime health check)', async () => {
     if (!/^declutrmail-worker-[a-z0-9-]+$/.test(revision)) throw new Error('No resolved worker');
     const path = '/services/' + service + '/revisions/' + revision;
     const live = await send(run + path);
@@ -110,7 +110,30 @@ export async function workerPreflight(send, revision, log) {
         },
       },
     );
-    if (!op?.done || op.error || !op.response) throw new Error('Validation not confirmed');
+    // validateOnly returns a normalized template in metadata. Its operation
+    // is not persisted and cannot be polled for a Ready deployment.
+    const model = op?.done ? op.response : op?.metadata;
+    const container = model?.template?.containers?.[0];
+    const held = container?.env?.filter((e) => e.name === 'WORKER_ADMISSION_HELD');
+    if (
+      op?.error ||
+      model?.['@type'] !== 'type.googleapis.com/google.cloud.run.v2.WorkerPool' ||
+      model.name !== base + '/workerPools/' + pool ||
+      !['CONDITION_PENDING', 'CONDITION_SUCCEEDED'].includes(model.terminalCondition?.state) ||
+      model.scaling?.scalingMode !== 'MANUAL' ||
+      model.scaling.manualInstanceCount !== 0 ||
+      model.template?.serviceAccount !==
+        'declutrmail-api@declutrmail-ai-prod.iam.gserviceaccount.com' ||
+      model.template.containers?.length !== 1 ||
+      container?.image !== image ||
+      container.resources?.limits?.cpu !== '1' ||
+      container.resources.limits.memory !== '1Gi' ||
+      container.startupProbe?.httpGet?.port !== 8080 ||
+      container.livenessProbe?.httpGet?.port !== 8080 ||
+      held?.length !== 1 ||
+      held[0].value !== 'true'
+    )
+      throw new Error('Validation not confirmed');
   });
   return ok;
 }
