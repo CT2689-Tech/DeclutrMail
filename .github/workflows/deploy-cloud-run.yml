@@ -278,7 +278,10 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Verify deployment safety contracts
-        run: node --test scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
+        run: node --test scripts/cloud-run-minimum.test.mjs scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
+
+      - name: Check for unexpected traffic and retained worker or API tags
+        run: node scripts/cloud-run-minimum.mjs before
 
       - name: Check serving API driver before releasing either service
         run: node scripts/deploy-api-safely.mjs --check-driver="$API_DB_DRIVER" --region="$REGION" --project="$PROJECT"
@@ -414,12 +417,16 @@ jobs:
           # any pool size above needs pool_size raised first, and Postgres
           # max_connections (60) must stay above pool_size plus Supabase's own
           # connections. postgres.js must not use transaction pooling.
+          # Keep the minimum on each service. A tagged test or rollback
+          # revision must not reserve another permanent instance. Clear
+          # the inherited revision floor explicitly on both services.
           gcloud run deploy declutrmail-worker \
             --image="$IMAGE" \
             --region="$WORKER_REGION" \
             --project="$PROJECT" \
             --service-account="$RUNTIME_SA" \
-            --min-instances=1 \
+            --min=1 \
+            --min-instances=default \
             --max-instances=1 \
             --memory=1Gi \
             --cpu=1 \
@@ -662,7 +669,8 @@ jobs:
             --region="$REGION" \
             --project="$PROJECT" \
             --service-account="$RUNTIME_SA" \
-            --min-instances=1 \
+            --min=1 \
+            --min-instances=default \
             --max-instances=3 \
             --memory=512Mi \
             --cpu=1 \
@@ -675,6 +683,9 @@ jobs:
             --set-env-vars="$API_ENV" \
             --update-secrets="ANTHROPIC_API_KEY=anthropic-api-key-prod:latest,SENTRY_DSN=sentry-dsn-api:latest,GOOGLE_CLIENT_SECRET=google-oauth-client-secret-prod:latest,JWT_ACCESS_SECRET=jwt-access-secret-prod:latest,JWT_REFRESH_SECRET=jwt-refresh-secret-prod:latest,DATABASE_URL=database-url-prod:latest,REDIS_URL=redis-url-prod:latest,ADMIN_EMAIL_ALLOWLIST=admin-email-allowlist-prod:latest,RESEND_WEBHOOK_SECRET=resend-webhook-secret-prod:latest,PADDLE_API_KEY=paddle-api-key-prod:latest,PADDLE_CLIENT_TOKEN=paddle-client-token-prod:latest,PADDLE_WEBHOOK_SECRET=paddle-webhook-secret-prod:latest,RAZORPAY_KEY_ID=razorpay-key-id-prod:latest,RAZORPAY_KEY_SECRET=razorpay-key-secret-prod:latest,RAZORPAY_WEBHOOK_SECRET=razorpay-webhook-secret-prod:latest,UNSUBSCRIBE_TOKEN_SECRET=unsubscribe-token-secret-prod:latest" \
             --quiet
+
+      - name: Verify serving service minimums and cleared revision floors
+        run: node scripts/cloud-run-minimum.mjs after
 
       - name: Verify billing notice API producers
         env:
