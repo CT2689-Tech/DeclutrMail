@@ -66,8 +66,8 @@ test('missing Monitoring prevents a clean preflight without masking the independ
   process.env.GCP_BILLING_EXPORT_TABLE =
     'declutrmail-ai-prod.billing_ops.gcp_billing_export_resource_v1_TEST';
   try {
-    const send = async (url, method, body) => {
-      if (url.endsWith('testIamPermissions')) return { permissions: body.permissions.slice(1) };
+    const send = async (url) => {
+      if (url.includes('/timeSeries?')) throw new Error('HTTP 403');
       if (url.endsWith('queries')) return sample(7, 0, 40, 11, -2);
       return url.endsWith('api')
         ? ready
@@ -89,4 +89,73 @@ test('missing Monitoring prevents a clean preflight without masking the independ
     if (old === undefined) delete process.env.GCP_BILLING_EXPORT_TABLE;
     else process.env.GCP_BILLING_EXPORT_TABLE = old;
   }
+});
+
+test('manual worker checks prove activity, exercise pool validation only and isolate provider errors', async () => {
+  const { workerPreflight } = await import('./worker-pool-preflight.mjs');
+  const calls = [],
+    messages = [];
+  const access = async (url, method = 'GET', body) => {
+    calls.push({ url, method, body });
+    if (url.includes('/timeSeries?'))
+      return {
+        timeSeries: [
+          {
+            resource: { labels: { revision_name: 'declutrmail-worker-123' } },
+            points: [
+              { interval: { endTime: new Date().toISOString() }, value: { int64Value: '1' } },
+            ],
+          },
+        ],
+      };
+    if (url.includes('entries:list')) return {};
+    if (url.includes('/revisions/'))
+      return {
+        name: url.split('/v2/')[1],
+        containers: [
+          {
+            image:
+              'us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:' +
+              'a'.repeat(64),
+            env: [{ name: 'TEST_PRIVATE', value: 'private' }],
+          },
+        ],
+      };
+    if (url.includes('workerPools?')) return { done: true, response: {} };
+    throw new Error('unplanned read');
+  };
+  const run = (send) => workerPreflight(send, 'declutrmail-worker-123', (m) => messages.push(m));
+  assert.equal(await run(access), true);
+  const candidate = calls.find((c) => c.url.includes('workerPools?'));
+  assert.equal(new URL(candidate.url).searchParams.get('validateOnly'), 'true');
+  assert.equal(candidate.body.scaling.manualInstanceCount, 0);
+  assert.deepEqual(
+    candidate.body.template.containers[0].env.find((e) => e.name === 'WORKER_ADMISSION_HELD'),
+    { name: 'WORKER_ADMISSION_HELD', value: 'true' },
+  );
+  assert.doesNotMatch(JSON.stringify(candidate), /TEST_PRIVATE|private/);
+  const current = await access('/timeSeries?');
+  const duplicate = { timeSeries: [...current.timeSeries, ...current.timeSeries] };
+  for (const reply of [duplicate, {}, { timeSeries: [] }, { nextPageToken: 'more' }])
+    assert.equal(
+      await run((url, ...args) => (url.includes('/timeSeries?') ? reply : access(url, ...args))),
+      false,
+    );
+  assert.equal(
+    await run((url, ...args) =>
+      url.includes('workerPools?')
+        ? { done: true, error: { message: 'private' } }
+        : access(url, ...args),
+    ),
+    false,
+  );
+  assert.equal(
+    await run((url, ...args) => {
+      if (url.includes('entries:list')) throw new Error('HTTP 403 private');
+      return access(url, ...args);
+    }),
+    false,
+  );
+  assert.match(messages.join(' '), /logging.logEntries.list.*403/);
+  assert.doesNotMatch(messages.join(' '), /private/);
 });

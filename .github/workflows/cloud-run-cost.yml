@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - '.github/scripts/cloud-run-cost*.mjs'
+      - '.github/scripts/worker-pool-preflight.mjs'
       - '.github/workflows/cloud-run-cost.yml'
       - 'scripts/infra-observability.mjs'
 

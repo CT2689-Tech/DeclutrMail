@@ -1,3 +1,4 @@
+import { workerPreflight } from './worker-pool-preflight.mjs';
 import { pathToFileURL } from 'node:url';
 import { finiteNumber, gcpSend } from '../../scripts/infra-observability.mjs';
 const project = 'declutrmail-ai-prod';
@@ -53,6 +54,7 @@ export function analyze(result) {
 
 export async function audit(send, mode, log = console.log) {
   let ok = true;
+  let worker;
   for (const [role, region] of Object.entries(roles)) {
     try {
       const url =
@@ -62,7 +64,9 @@ export async function audit(send, mode, log = console.log) {
         region +
         '/services/declutrmail-' +
         role;
-      checkService(await send(url), role);
+      const service = await send(url);
+      checkService(service, role);
+      if (role === 'worker') worker = service.trafficStatuses[0].revision;
       log(role + ' routing OK');
     } catch {
       log(
@@ -75,32 +79,7 @@ export async function audit(send, mode, log = console.log) {
   }
   if (mode === 'routes') return ok;
   if (mode === 'preflight') {
-    // Probe the existing release identity before any worker transition. Never grant access.
-    try {
-      const permissions = [
-        'monitoring.timeSeries.list',
-        'logging.logEntries.list',
-        'run.workerpools.get',
-        'run.workerpools.create',
-        'run.workerpools.update',
-      ];
-      const granted = await send(
-        'https://cloudresourcemanager.googleapis.com/v1/projects/' +
-          project +
-          ':testIamPermissions',
-        'POST',
-        { permissions },
-      );
-      for (const permission of permissions) {
-        if (!granted.permissions?.includes(permission)) {
-          log('::error::Worker cutover prerequisite unavailable ' + permission);
-          ok = false;
-        }
-      }
-    } catch {
-      log('::error::Worker cutover permissions unverified');
-      ok = false;
-    }
+    if (!(await workerPreflight(send, worker, log))) ok = false;
   }
   try {
     const result = analyze(
