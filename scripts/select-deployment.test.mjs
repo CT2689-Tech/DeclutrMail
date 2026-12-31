@@ -74,7 +74,7 @@ test('worker is right-sized to 1 vCPU / 1 GiB with restored drain delays and unc
   assert.match(notes, /user-facing 10s\/60s and cron 60s\/300s/);
   assert.match(
     worker,
-    /--min-instances=1 \\\n\s+--max-instances=1 \\\n\s+--memory=1Gi \\\n\s+--cpu=1 \\/,
+    /--min=1 \\\n\s+--min-instances=default \\\n\s+--max-instances=1 \\\n\s+--memory=1Gi \\\n\s+--cpu=1 \\/,
   );
   assert.match(worker, /WORKER_DRAIN_DELAY_SEC=10\|/);
   assert.match(worker, /WORKER_STALLED_INTERVAL_MS=60000\|/);
@@ -92,7 +92,7 @@ test('worker is right-sized to 1 vCPU / 1 GiB with restored drain delays and unc
   assert.doesNotMatch(worker, /WORKER_CRON_STALLED_INTERVAL_MS=900000\|/);
   assert.match(
     api,
-    /--min-instances=1 \\\n\s+--max-instances=3 \\\n\s+--memory=512Mi \\\n\s+--cpu=1 \\/,
+    /--min=1 \\\n\s+--min-instances=default \\\n\s+--max-instances=3 \\\n\s+--memory=512Mi \\\n\s+--cpu=1 \\/,
   );
   assert.match(source, /BILLING_APP_NOTICES_ENABLED: 'false'/);
   assert.match(source, /BILLING_APP_NOTICES_START_AT: '2026-10-11T03:15:41.000Z'/);
