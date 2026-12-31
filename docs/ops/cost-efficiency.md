@@ -47,6 +47,14 @@ Unused slots point at the primary image, so the set of `serving-` tags is exact 
 
 Worker pools are read through the same v1 Run API, with `status.instanceSplits` instead of `status.traffic` and `gcloud run worker-pools revisions list --worker-pool=…`. The V2 release check also requires exactly one manual pool instance and zero instances on the old service. Use the active revision from the instance split. A latest revision, an HTTP percentage on the stopped service or a successful CI job alone cannot establish worker ownership.
 
+### Daily Cloud Run email
+
+The Cloud Run cost guard runs on GitHub at 14:35 UTC. The scheduled main job reuses the existing billing query and verified operational warning email. It checks API routing, worker allocation, recent checkout recovery and alert coverage. Existing incident emails and the vendor watchdog still handle availability, errors, latency and memory. The guard sends at most one summary per UTC day on a failed check, unavailable billing or a gross 31-day projection of at least $50. A broken notification route fails the workflow.
+
+Allow a day for export lag. Use up to seven full UTC days starting January 1, 2027, after the migration. The first post-migration projection is due January 3. January 9 includes a report for January 1–7 even under budget, with daily average, gross, credits and net charges. An incomplete export triggers a warning and the job retries the report through January 12.
+
+Run `gh workflow run cloud-run-cost.yml --ref main -f preview=true` to validate routing, recovery, billing SQL and the notification policy without running a billable query or sending mail. A successful preview does not confirm inbox delivery.
+
 ### Worker handoff and recovery
 
 Before first activation, verify the guarded service is polling, the API is on request-based CPU, and the worker has two checkout recovery acknowledgements at least 45 seconds apart. Run `node scripts/worker-pool-monitoring.mjs` to preview changes and `node scripts/worker-pool-monitoring.mjs --apply` with existing authorized monitoring access to extend log metrics, alerts and dashboard filters. This keeps the original channels and policies. The scheduler policy already has five conditions. Move its filters together with `--apply --scheduler-pool` immediately after confirming pool activation. Use `--apply --scheduler-service` after restoring the service. Repeat the matching command after reprovisioning alerts or dashboards and run `--check --scheduler-pool` to detect remaining changes. Verify the authenticated dashboard separately.

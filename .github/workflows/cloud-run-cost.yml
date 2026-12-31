@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '35 14 * * *'
   workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Validate daily billing SQL, runtime and notification route without querying charges or emailing'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['Deploy to Cloud Run']
     branches: [main]
@@ -13,6 +18,8 @@ on:
       - '.github/scripts/worker-pool-preflight.mjs'
       - '.github/workflows/cloud-run-cost.yml'
       - 'scripts/infra-observability.mjs'
+      - 'scripts/alert-email-routing.mjs'
+      - 'scripts/alert-notification-policy.mjs'
       - 'scripts/release-pool.mjs'
       - 'scripts/executor-rollout.mjs'
 
@@ -50,5 +57,5 @@ jobs:
       - name: Check routing after releases and daily spend outside releases
         env:
           GCP_BILLING_EXPORT_TABLE: ${{ vars.GCP_BILLING_EXPORT_TABLE }}
-          MODE: ${{ github.event_name == 'workflow_run' && 'routes' || github.event_name == 'workflow_dispatch' && 'preflight' || 'daily' }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'routes' || github.event_name == 'workflow_dispatch' && inputs.preview && 'preview' || github.event_name == 'workflow_dispatch' && 'preflight' || 'daily' }}
         run: node .github/scripts/cloud-run-cost.mjs "$MODE"
