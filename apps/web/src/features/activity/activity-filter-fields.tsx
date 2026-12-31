@@ -52,12 +52,17 @@ export const VERB_CHIPS: ReadonlyArray<{ value: ActivityVerbFilterWire; label: s
 export const OUTCOME_CHIPS: ReadonlyArray<{ value: ActivityReviewOutcomeWire; label: string }> = [
   { value: 'completed', label: 'Completed' },
   { value: 'skipped', label: 'Dismissed by you' },
-  { value: 'failed', label: 'Failed' },
+  // The API groups unconfirmed and unavailable unsubscribe requests with failures.
+  { value: 'failed', label: 'To review' },
   // A failed action that succeeded on retry — never a user's Undo, which
   // lands in no bucket here (QA-undo-20260828-03).
   { value: 'recovered', label: 'Fixed on retry' },
   { value: 'protected', label: 'Skipped for Protected' },
 ];
+
+export function outcomeLabel(value: ActivityReviewOutcomeWire): string {
+  return OUTCOME_CHIPS.find((chip) => chip.value === value)?.label ?? value;
+}
 
 const WINDOWS: ReadonlyArray<{ value: ActivityWindowWire; label: string }> = [
   { value: '7d', label: '7 days' },

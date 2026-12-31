@@ -483,7 +483,43 @@ describe('ActivityScreen — edge states', () => {
 });
 
 describe('ActivityScreen — what the numbers and rows admit to (QA-activity-20260918)', () => {
-  it('says what the stat tiles count, and links the failed count to those records', async () => {
+  it('distinguishes an unconfirmed unsubscribe from a failed request in the review list', async () => {
+    currentSearch = 'window=30d&outcome=failed';
+    installFetchStub([
+      {
+        method: 'GET',
+        path: '/api/activity',
+        respond: () =>
+          jsonOk({
+            data: [
+              row({ action: 'unsubscribe_unconfirmed', affectedCount: 0 }),
+              row({ id: 'a-2', action: 'unsubscribe_failed', affectedCount: 0 }),
+            ],
+            meta: {
+              ...META_BASE,
+              outcomes: ['failed'],
+              stats: { ...STATS_BASE, needsAttention: 2 },
+            },
+          }),
+      },
+    ]);
+    renderScreen();
+
+    const uncertain = (await screen.findByText('Unsubscribe result unconfirmed')).closest('li')!;
+    expect(uncertain).toHaveTextContent(
+      'Check for new mail from this list before sending another request.',
+    );
+    expect(screen.getByText('Unsubscribe request failed').closest('li')).not.toHaveTextContent(
+      'Check for new mail',
+    );
+    expect(screen.getByRole('button', { name: 'Remove filter: To review' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review 2 items' })).toHaveAttribute(
+      'href',
+      '/activity?window=30d&outcome=failed',
+    );
+  });
+
+  it('says what the stat tiles count, and links the review count to those records', async () => {
     currentSearch = 'window=90d';
     installFetchStub([
       {
@@ -499,8 +535,8 @@ describe('ActivityScreen — what the numbers and rows admit to (QA-activity-202
     renderScreen();
 
     expect(await screen.findByText(/Totals from every source/)).toBeInTheDocument();
-    // Same window, narrowed to failures.
-    expect(screen.getByRole('link', { name: '6 failed · Review' })).toHaveAttribute(
+    // Same window, narrowed to records needing review.
+    expect(screen.getByRole('link', { name: 'Review 6 items' })).toHaveAttribute(
       'href',
       '/activity?window=90d&outcome=failed',
     );
@@ -695,7 +731,7 @@ describe('ActivityScreen — outcome filter (D246)', () => {
     ).toEqual([
       'Completed',
       'Dismissed by you',
-      'Failed',
+      'To review',
       'Fixed on retry',
       'Skipped for Protected',
     ]);
@@ -892,7 +928,7 @@ describe('ActivityScreen — active filters', () => {
     ).toEqual([
       'Remove filter: Autopilot',
       'Remove filter: Archived',
-      'Remove filter: Failed',
+      'Remove filter: To review',
       'Remove filter: Last 7 days',
       'Clear',
     ]);
@@ -940,11 +976,9 @@ describe('ActivityScreen — weekly review (D246)', () => {
 
     const strip = await screen.findByRole('region', { name: /last 7 days/i });
     expect(within(strip).getAllByRole('link')).toHaveLength(5);
-    const failed = within(strip).getByRole('link', { name: /1 failed/i });
-    // The Failed tile is the one number in danger, and says "Review".
-    expect(failed).toHaveAccessibleName(/Review/);
+    const failed = within(strip).getByRole('link', { name: /^1 to review$/i });
     expect(strip.querySelector<HTMLElement>('[data-outcome-count="failed"]')?.style.color).toBe(
-      'var(--dm-danger-text)',
+      'var(--dm-amber)',
     );
     expect(strip.querySelector<HTMLElement>('[data-outcome-count="completed"]')?.style.color).toBe(
       'var(--dm-fg)',
@@ -982,9 +1016,8 @@ describe('ActivityScreen — weekly review (D246)', () => {
     const strip = await screen.findByRole('region', { name: /last 7 days/i });
     expect(within(strip).getAllByRole('link')).toHaveLength(5);
     expect(within(strip).getByRole('link', { name: /2 completed/i })).toBeInTheDocument();
-    const failedZero = within(strip).getByRole('link', { name: /^0 failed/i });
-    // A zero Failed is not an alarm: muted, and no "Review".
-    expect(failedZero).not.toHaveAccessibleName(/Review/);
+    const failedZero = within(strip).getByRole('link', { name: /^0 to review$/i });
+    expect(failedZero).toHaveAttribute('href', expect.stringContaining('outcome=failed'));
     expect(strip.querySelector<HTMLElement>('[data-outcome-count="failed"]')?.style.color).toBe(
       'var(--dm-fg-muted)',
     );
@@ -1206,7 +1239,7 @@ describe('ActivityScreen — populated', () => {
     await userEvent.click(await screen.findByText('Help with Activity'));
     await userEvent.click(screen.getByRole('button', { name: 'Export for support' }));
     const dialog = await screen.findByRole('dialog', { name: 'Download activity details' });
-    expect(within(dialog).getByText(/result: failed/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/result: to review/i)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Autopilot' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Archived' }));
     const senderSearch = within(dialog).getByRole('searchbox', { name: 'Search sender' });
@@ -3841,6 +3874,7 @@ describe('ActivityScreen — sender-first rows and coloured numbers', () => {
         }),
       ),
     ).toBe('var(--dm-danger-text)');
+    expect(activityResultColor(row({ action: 'unsubscribe_unavailable' }))).toBe('var(--dm-amber)');
     expect(activityResultColor(row({ action: 'unsubscribe_action_required' }))).toBe(
       'var(--dm-amber)',
     );
@@ -4020,7 +4054,7 @@ describe('Activity filters — overlapping edits', () => {
     ]);
     renderScreen();
     const dialog = await openFilters();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Failed' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'To review' }));
     await userEvent.click(within(dialog).getByRole('button', { name: '7 days' }));
     const result = new URL(replaceMock.mock.lastCall![0], 'http://localhost');
     expect(result.searchParams.get('outcome')).toBe('failed');

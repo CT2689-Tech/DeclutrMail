@@ -15,7 +15,7 @@ import type {
   ActivityWindowWire,
 } from '@/lib/api/activity';
 
-import { FilterFields } from './activity-filter-fields';
+import { FilterFields, outcomeLabel } from './activity-filter-fields';
 import { useActivitySupportBundle } from './api/use-activity-support-bundle';
 
 /**
@@ -180,7 +180,7 @@ export function ActivitySupportBundleDialog({
                   fontSize: text.sm,
                 }}
               >
-                <span>Result: {draft.outcomes.join(', ')}</span>
+                <span>Result: {draft.outcomes.map(outcomeLabel).join(', ')}</span>
                 <button
                   type="button"
                   onClick={() => setDraft((current) => ({ ...current, outcomes: [] }))}
