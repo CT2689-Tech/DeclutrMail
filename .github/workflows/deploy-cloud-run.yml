@@ -252,7 +252,7 @@ jobs:
     needs: await-ci
     if: needs.await-ci.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
       # `id-token: write` lets the workflow exchange GH OIDC for GCP
@@ -278,7 +278,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Verify deployment safety contracts
-        run: node --test scripts/cloud-run-minimum.test.mjs scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
+        run: node --test scripts/executor-rollout.test.mjs scripts/cloud-run-minimum.test.mjs scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
 
       - name: Check for unexpected traffic and retained worker or API tags
         run: node scripts/cloud-run-minimum.mjs before
@@ -413,14 +413,14 @@ jobs:
           # Main + advisory-lock + LISTEN clients are bounded to 3 + 3 + 1 = 7
           # per instance, all session-mode and pinned. The pool is shared with
           # the API (API_DB_POOL_MAX=10, transaction mode). A rollout runs two
-          # worker revisions, so the budget is 7 + 7 + 10 = 24 of 30. Raising
+          # worker revisions, so the budget is 7 + 7 + 10 + 2 ownership + 1 recovery = 27 of 30. Raising
           # any pool size above needs pool_size raised first, and Postgres
           # max_connections (60) must stay above pool_size plus Supabase's own
           # connections. postgres.js must not use transaction pooling.
           # Keep the minimum on each service. A tagged test or rollback
           # revision must not reserve another permanent instance. Clear
           # the inherited revision floor explicitly on both services.
-          gcloud run deploy declutrmail-worker \
+          node scripts/release-worker.mjs gcloud run deploy declutrmail-worker \
             --image="$IMAGE" \
             --region="$WORKER_REGION" \
             --project="$PROJECT" \
@@ -438,22 +438,9 @@ jobs:
             --liveness-probe="httpGet.path=/,httpGet.port=8080,periodSeconds=30,timeoutSeconds=5,failureThreshold=3" \
             --command="node" \
             --args="src/worker.ts" \
-            --set-env-vars="^|^NODE_OPTIONS=--enable-source-maps --import @sentry/node/import --import @swc-node/register/esm-register|NODE_ENV=production|KMS_KEY_RESOURCE=$KMS_KEY_RESOURCE|GOOGLE_CLOUD_PROJECT_ID=$PROJECT|GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID|GMAIL_PUBSUB_TOPIC=$GMAIL_PUBSUB_TOPIC|GMAIL_QUOTA_UNITS_PER_MIN=12000|GMAIL_QUOTA_METRIC=gmail.googleapis.com/default|SENTRY_RELEASE=$GITHUB_SHA|WEB_URL=https://app.declutrmail.com|EMAIL_REPLY_TO=support@declutrmail.com|REASONING_RATE_PER_MIN=400|REASONING_TIMEOUT_MS=12000|WORKER_SENTRY_ENABLED=true|WORKER_DB_POOL_MAX=3|WORKER_LOCK_POOL_MAX=3|WORKER_SWEEP_STATEMENT_TIMEOUT_MS=25000|WORKER_DRAIN_DELAY_SEC=10|WORKER_STALLED_INTERVAL_MS=60000|WORKER_CRON_DRAIN_DELAY_SEC=60|WORKER_CRON_STALLED_INTERVAL_MS=300000|DOMAIN_ICON_WEBSITE_FALLBACK_ENABLED=true|API_URL=https://api.declutrmail.com|PADDLE_ENV=production|BILLING_APP_NOTICES_ENABLED=$BILLING_APP_NOTICES_ENABLED|BILLING_APP_NOTICES_START_AT=$BILLING_APP_NOTICES_START_AT|UNSUB_SEND_ENABLED=true|PRICING_V2=true|METER_V2=true|BILLING_PASS_ENABLED=true" \
+            --set-env-vars="^|^NODE_OPTIONS=--enable-source-maps --import @sentry/node/import --import @swc-node/register/esm-register|NODE_ENV=production|KMS_KEY_RESOURCE=$KMS_KEY_RESOURCE|GOOGLE_CLOUD_PROJECT_ID=$PROJECT|GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID|GMAIL_PUBSUB_TOPIC=$GMAIL_PUBSUB_TOPIC|GMAIL_QUOTA_UNITS_PER_MIN=12000|GMAIL_QUOTA_METRIC=gmail.googleapis.com/default|SENTRY_RELEASE=$GITHUB_SHA|WEB_URL=https://app.declutrmail.com|EMAIL_REPLY_TO=support@declutrmail.com|REASONING_RATE_PER_MIN=400|REASONING_TIMEOUT_MS=12000|WORKER_OWNERSHIP=required|CHECKOUT_RECOVERY_TRIGGER=true|WORKER_SENTRY_ENABLED=true|WORKER_DB_POOL_MAX=3|WORKER_LOCK_POOL_MAX=3|WORKER_SWEEP_STATEMENT_TIMEOUT_MS=25000|WORKER_DRAIN_DELAY_SEC=10|WORKER_STALLED_INTERVAL_MS=60000|WORKER_CRON_DRAIN_DELAY_SEC=60|WORKER_CRON_STALLED_INTERVAL_MS=300000|DOMAIN_ICON_WEBSITE_FALLBACK_ENABLED=true|API_URL=https://api.declutrmail.com|PADDLE_ENV=production|BILLING_APP_NOTICES_ENABLED=$BILLING_APP_NOTICES_ENABLED|BILLING_APP_NOTICES_START_AT=$BILLING_APP_NOTICES_START_AT|UNSUB_SEND_ENABLED=true|PRICING_V2=true|METER_V2=true|BILLING_PASS_ENABLED=true" \
             --update-secrets="ANTHROPIC_API_KEY=anthropic-api-key-prod:latest,SENTRY_DSN=sentry-dsn-api:latest,DATABASE_URL=database-url-prod:latest,REDIS_URL=redis-url-prod:latest,GOOGLE_CLIENT_SECRET=google-oauth-client-secret-prod:latest,JWT_ACCESS_SECRET=jwt-access-secret-prod:latest,JWT_REFRESH_SECRET=jwt-refresh-secret-prod:latest,RESEND_API_KEY=resend-api-key-prod:latest,UNSUBSCRIBE_TOKEN_SECRET=unsubscribe-token-secret-prod:latest,PADDLE_API_KEY=paddle-api-key-prod:latest,RAZORPAY_KEY_ID=razorpay-key-id-prod:latest,RAZORPAY_KEY_SECRET=razorpay-key-secret-prod:latest,BRANDFETCH_API_KEY=brandfetch-api-key-prod:latest" \
             --quiet
-
-      - name: Route worker traffic to the new revision
-        run: |
-          set -euo pipefail
-          # `gcloud run deploy` only moves traffic while the service routes
-          # to "latest". The 2026-10-31 billing key refresh pinned traffic
-          # to one revision by name (`--to-revisions`), so every later
-          # deploy created a worker revision at 0% and the release stopped
-          # at the billing notice check for 18 days. Route to latest on
-          # every release so a named pin cannot freeze the worker again.
-          gcloud run services update-traffic declutrmail-worker \
-            --region="$WORKER_REGION" --project="$PROJECT" \
-            --to-latest --quiet
 
       - name: Smoke worker revision
         run: |
@@ -498,6 +485,7 @@ jobs:
               ([.spec.containers[0].env[]? |
                 select(.name == "BILLING_UPGRADE_REFUND_RESTORE_ENABLED")] |
                 all(.value == "false" and (has("valueFrom") | not) and (has("valueSource") | not)))'
+          echo "VERIFIED_WORKER_REVISION=$NOTICE_REVISION" >> "$GITHUB_ENV"
           echo "Notice worker serving $NOTICE_REVISION; enrollment $BILLING_APP_NOTICES_START_AT"
 
       - name: Deploy declutrmail-api (HTTP)
@@ -620,40 +608,10 @@ jobs:
           # was to disarm the fail-closed boot guard, which refuses to start
           # an unlimited API when REDIS_URL is missing. Setting it traded a
           # loud boot failure for a silent fail-open.
-          # `--no-cpu-throttling` + `--cpu-boost`. The SAME failure the
-          # worker hit on 2026-06-08, on the service where it is far more
-          # visible — and it was fixed there and never here.
-          #
-          # Under request-only CPU the API is frozen between requests, so
-          # the postgres.js pool to Supabase (us-west-2, a DIFFERENT region
-          # from this service) dies while idle and every request pays a
-          # fresh TCP + TLS + auth handshake. TLS is CPU work, so on one
-          # throttled core the concurrent handshakes queue rather than
-          # overlap, and the endpoint opening the most connections pays the
-          # most.
-          #
-          # Measured from a production HAR (US user, own account,
-          # 2026-08-21). Same instance, same region, same code path — the
-          # only variable is whether the request reached the database:
-          #   401s, rejected by JwtGuard before any query ...  88-119ms
-          #   /api/auth/refresh ..............................    676ms
-          #   /api/senders/summary ...........................    790ms
-          #   /api/undo, /api/auth/me ........................ 938, 954ms
-          #   /api/v1/sync/status, /api/snoozed/recovery ..... 1135, 1145ms
-          #   /api/senders (most connections of any endpoint) . 11,180ms
-          # `/api/auth/me` is one user lookup. 954ms is not query time.
-          #
-          # That 11.2s also blows the 2000ms server-hydration deadline in
-          # `apps/web/src/lib/server-query-client.ts`, so the SSR prefetch
-          # is CANCELLED and the browser refetches from scratch: ~19s to a
-          # usable Senders screen, onLoad at 6.2s.
-          #
-          # COST, from the project's own bill rather than a price list:
-          # `declutrmail-worker` runs this exact config at 1 vCPU / 1Gi and
-          # serves ZERO requests, so its $50.51/mo is almost entirely the
-          # always-on charge. This service at half the memory lands a little
-          # under that, replacing today's $10.93 — about +$37/mo. Founder
-          # ratified 2026-08-21 after seeing both figures.
+          # Keep one warm API. Require the authenticated worker trigger and
+          # successful recovery before and after moving to request CPU.
+          # The 2026-08 postgres.js idle reconnect incident makes the
+          # node-postgres driver preflight and idle smoke essential.
           # HTTP-only candidate: consumers remain on the ordinary worker rollout.
           # The helper smokes a tagged revision before promotion and restores
           # the previous resolved traffic assignment if promotion/smoke fails.
@@ -661,7 +619,7 @@ jobs:
           # so checkout stays on USD; a secret that would split this list
           # fails the deploy instead of corrupting the other variables.
           API_ENV="$(
-            API_ENV_BASE="NODE_ENV=production,API_DB_DRIVER=$API_DB_DRIVER,API_DB_POOL_MAX=10,HTTP_PERFORMANCE_SAMPLE_RATE=0.1,WEB_URL=https://app.declutrmail.com,GOOGLE_REDIRECT_URI=https://api.declutrmail.com/api/auth/google/callback,CORS_ORIGIN=/^https:[/][/](app[.])?declutrmail[.]com$/,COOKIE_DOMAIN=.declutrmail.com,KMS_KEY_RESOURCE=$KMS_KEY_RESOURCE,GOOGLE_CLOUD_PROJECT_ID=$PROJECT,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID,GMAIL_PUBSUB_TOPIC=$GMAIL_PUBSUB_TOPIC,PUBSUB_OIDC_SERVICE_ACCOUNT=$PUBSUB_OIDC_SERVICE_ACCOUNT,PUBSUB_WEBHOOK_ENABLED=true,PUBSUB_PUSH_AUDIENCE=https://api.declutrmail.com,PUBSUB_PUSH_SA_EMAIL=$PUBSUB_OIDC_SERVICE_ACCOUNT,SENTRY_RELEASE=$GITHUB_SHA,BETA_GATE_ENABLED=false,BILLING_ENABLED=true,PADDLE_ENV=production,BILLING_CHECKOUT_ATTEMPTS_ENABLED=true,BILLING_CHECKOUT_CANCEL_ENABLED=true,BILLING_APP_NOTICES_ENABLED=$BILLING_APP_NOTICES_ENABLED,BILLING_APP_NOTICES_START_AT=$BILLING_APP_NOTICES_START_AT,UNSUB_SEND_ENABLED=true,PRICING_V2=true,METER_V2=true,BILLING_PASS_ENABLED=true,MCP_ENABLED=true,API_URL=https://api.declutrmail.com" \
+            API_ENV_BASE="NODE_ENV=production,CHECKOUT_RECOVERY_MODE=request,API_DB_DRIVER=$API_DB_DRIVER,API_DB_POOL_MAX=10,HTTP_PERFORMANCE_SAMPLE_RATE=0.1,WEB_URL=https://app.declutrmail.com,GOOGLE_REDIRECT_URI=https://api.declutrmail.com/api/auth/google/callback,CORS_ORIGIN=/^https:[/][/](app[.])?declutrmail[.]com$/,COOKIE_DOMAIN=.declutrmail.com,KMS_KEY_RESOURCE=$KMS_KEY_RESOURCE,GOOGLE_CLOUD_PROJECT_ID=$PROJECT,GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID,GMAIL_PUBSUB_TOPIC=$GMAIL_PUBSUB_TOPIC,PUBSUB_OIDC_SERVICE_ACCOUNT=$PUBSUB_OIDC_SERVICE_ACCOUNT,PUBSUB_WEBHOOK_ENABLED=true,PUBSUB_PUSH_AUDIENCE=https://api.declutrmail.com,PUBSUB_PUSH_SA_EMAIL=$PUBSUB_OIDC_SERVICE_ACCOUNT,SENTRY_RELEASE=$GITHUB_SHA,BETA_GATE_ENABLED=false,BILLING_ENABLED=true,PADDLE_ENV=production,BILLING_CHECKOUT_ATTEMPTS_ENABLED=true,BILLING_CHECKOUT_CANCEL_ENABLED=true,BILLING_APP_NOTICES_ENABLED=$BILLING_APP_NOTICES_ENABLED,BILLING_APP_NOTICES_START_AT=$BILLING_APP_NOTICES_START_AT,UNSUB_SEND_ENABLED=true,PRICING_V2=true,METER_V2=true,BILLING_PASS_ENABLED=true,MCP_ENABLED=true,API_URL=https://api.declutrmail.com" \
             node scripts/live-india-billing-env.mjs --api-env
           )"
           node scripts/deploy-api-safely.mjs gcloud run deploy declutrmail-api \
@@ -675,7 +633,7 @@ jobs:
             --memory=512Mi \
             --cpu=1 \
             --cpu-boost \
-            --no-cpu-throttling \
+            --cpu-throttling \
             --port=8080 \
             --allow-unauthenticated \
             --startup-probe="httpGet.path=/api/healthz,httpGet.port=8080,periodSeconds=10,timeoutSeconds=5,failureThreshold=24" \

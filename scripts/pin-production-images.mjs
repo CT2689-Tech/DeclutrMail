@@ -1,4 +1,5 @@
 /** Keep serving and recent rollback images addressable when the registry removes old build artifacts. */
+import { guarded } from './release-worker.mjs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -450,6 +451,8 @@ export function rollbackTraffic({
   const target = Array.isArray(revisions) && revisions.find((r) => r.metadata?.name === revision);
   const digest = target && imageDigest(target);
   if (!digest) throw new Error(`Cannot resolve the image of ${revision}`);
+  if (role.startsWith('worker') && !guarded(target))
+    throw Error('Rollback worker lacks ownership or recovery trigger');
   const spare = `${NAMESPACES.observed}spare`;
   try {
     pinProductionImages({ run, log, namespace: 'observed', sources, hold: digest });

@@ -438,7 +438,7 @@ export class BillingReconciliationService {
   }
 
   /** Bounded recovery also works after the browser has gone away. */
-  async reconcileCheckoutAttempts() {
+  async reconcileCheckoutAttempts(assertOwnership?: () => Promise<void>) {
     const rows = await this.db
       .select()
       .from(billingCheckoutAttempts)
@@ -459,6 +459,7 @@ export class BillingReconciliationService {
     let expired = 0;
     const expiry = checkoutExpiryEnabled();
     for (const row of rows) {
+      await assertOwnership?.();
       try {
         const result = await this.reconcileDurableCheckout(row.workspaceId, row.id);
         if (result.attempt.state === 'fulfilled' || result.attempt.state === 'stopped') {
@@ -469,6 +470,7 @@ export class BillingReconciliationService {
         // Reconcile above may have bound payment evidence; decide on the row as it is now.
         const latest = await findCheckoutAttempt(this.db, row.workspaceId, row.id);
         if (!latest || !isExpiredCheckoutAttempt(latest)) continue;
+        await assertOwnership?.();
         const stopped = await stopUnpaidCheckoutAttempt(
           this.db,
           this.paddle,
@@ -477,6 +479,7 @@ export class BillingReconciliationService {
         );
         if (stopped.state === 'stopped') expired++;
       } catch {
+        await assertOwnership?.();
         unavailable++;
       }
     }

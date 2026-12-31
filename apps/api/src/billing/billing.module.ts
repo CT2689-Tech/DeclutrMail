@@ -30,6 +30,7 @@ import { BillingDeletionGuard } from './billing-deletion-guard.js';
 import { BillingController } from './billing.controller.js';
 import { PricingPublicController } from './pricing-public.controller.js';
 import { BillingReconciliationService } from './billing-reconciliation.service.js';
+import { CheckoutRecoveryController } from './checkout-recovery.controller.js';
 import { CheckoutRecoveryScheduler } from './checkout-recovery.scheduler.js';
 import { BillingService } from './billing.service.js';
 import { BillingWebhookService } from './billing-webhook.service.js';
@@ -43,6 +44,7 @@ import { BillingUpgradeRefundService } from './billing-upgrade-refund.service.js
   // directly, D204).
   imports: [AuthModule, AutopilotModule],
   controllers: [
+    CheckoutRecoveryController,
     BillingController,
     PricingPublicController,
     BillingPaddleWebhookController,

@@ -1,3 +1,5 @@
+import { admitWorker } from './ops/worker-ownership.js';
+import { startRecoveryTrigger } from './billing/checkout-recovery.trigger.js';
 import {
   buildBillingNoticeHandler,
   billingNoticeStart,
@@ -334,6 +336,7 @@ function auditRequiredEnv(): void {
  * Cloud Run default but is respected if injected.
  */
 let bootstrapComplete = false;
+let standbyAt = -Infinity;
 let workerAdmissionHeld = false;
 let heartbeatIsFresh = () => false;
 function startHealthServer(): void {
@@ -342,6 +345,13 @@ function startHealthServer(): void {
     .then(({ createServer }) => {
       const port = Number.parseInt(process.env.PORT ?? '8080', 10);
       createServer((_req, res) => {
+        // A pending successor has proved lock contention. Allow Cloud Run
+        // to retire its predecessor. Only the owner emits worker.active.
+        if (performance.now() - standbyAt < 6500) {
+          res.statusCode = 200;
+          res.end('standby');
+          return;
+        }
         const health = workerHealthResponse(
           bootstrapComplete,
           workerAdmissionHeld,
@@ -448,6 +458,20 @@ async function bootstrap(): Promise<void> {
         'otherwise every real unsubscribe is silently refused. Set it in ' +
         "deploy-cloud-run.yml's worker env block, not just live.",
     );
+  }
+
+  if (process.env.NODE_ENV === 'production' || process.env.WORKER_OWNERSHIP === 'required') {
+    for (const key of [
+      'DATABASE_URL',
+      'REDIS_URL',
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+      'KMS_KEY_RESOURCE',
+    ])
+      requireEnv(key);
+    await admitWorker((waiting) => {
+      standbyAt = waiting ? performance.now() : -Infinity;
+    });
   }
 
   // D159: optional capture, bounded before worker setup. Docker preloads the SDK
@@ -1469,8 +1493,15 @@ async function bootstrap(): Promise<void> {
   // BullMQ worker is the foreground loop.
   reconcilerHandle.unref();
 
+  let announced = false;
   const workerHealth = new WorkerHealth(
-    () => writeWorkerHeartbeat(db),
+    async () => {
+      await writeWorkerHeartbeat(db);
+      if (!announced && bootstrapComplete && !shuttingDown) {
+        announced = true;
+        console.log(JSON.stringify({ kind: 'worker.active' }));
+      }
+    },
     () => collectOperationalTelemetry(db, operationalQueues as OperationalQueue[]),
     (kind) => console.error(JSON.stringify({ level: 'error', kind })),
   );
@@ -3181,9 +3212,46 @@ async function bootstrap(): Promise<void> {
   // `connection.quit()` during a Redis outage would leave `exit(0)`
   // unreached, the process would hang on still-attached resources, and
   // K8s would SIGKILL after the grace period with no diagnostic.
+  let stopRecovery: (() => void) | undefined;
   const shutdown = (signal: string): void => {
+    if (shuttingDown) return;
+    stopRecovery?.();
     console.log(JSON.stringify({ level: 'info', kind: 'worker.shutdown', signal }));
     shuttingDown = true;
+    // Stop taking new work together before the first potentially slow drain.
+    const pauses = Promise.allSettled(
+      [
+        bullWorker,
+        incrementalBullWorker,
+        briefSnapshotBullWorker,
+        scoreBullWorker,
+        scoreExplainBullWorker,
+        labelActionBullWorker,
+        actionRecoveryBullWorker,
+        unsubExecutionBullWorker,
+        undoExpiryBullWorker,
+        sendersCounterReconciliationBullWorker,
+        senderIndexSweepBullWorker,
+        opsRetentionBullWorker,
+        watchRenewalBullWorker,
+        supportRequestBullWorker,
+        emailSendBullWorker,
+        briefEmailSendBullWorker,
+        billingEmailSendBullWorker,
+        weeklyValueReceiptBullWorker,
+        lapseReengagementBullWorker,
+        autopilotApplyBullWorker,
+        autopilotActionBullWorker,
+        snoozeWakeBullWorker,
+        billingVerdictBullWorker,
+        domainIconBullWorker,
+        deadLetterBullWorker,
+        deletionSweepBullWorker,
+        followupCheckBullWorker,
+      ].map((worker) => worker?.pause(true)),
+    );
+    const stopping = outboxDispatcher.stop();
+    void stopping.catch(() => undefined);
     clearInterval(reconcilerHandle);
     clearInterval(stuckMailboxHandle);
     clearInterval(heartbeatHandle);
@@ -3224,7 +3292,7 @@ async function bootstrap(): Promise<void> {
     const emailRuntimeDrain = emailRuntimeLease
       ? (async () => {
           await Promise.all([
-            outboxDispatcher.stop(),
+            stopping,
             emailSendBullWorker.close(),
             briefEmailSendBullWorker.close(),
             billingEmailSendBullWorker?.close(),
@@ -3240,6 +3308,7 @@ async function bootstrap(): Promise<void> {
       console.error(JSON.stringify({ level: 'error', kind: 'email.runtime_drain_failed' }));
     });
     void (async () => {
+      await pauses;
       await workerHealth.drain();
       if (stuckMailboxInFlight) await stuckMailboxInFlight;
       if (inFlight) {
@@ -3252,7 +3321,8 @@ async function bootstrap(): Promise<void> {
       }
       // Stop the outbox dispatcher first so a draining BullMQ Worker
       // doesn't race a fresh dispatch tick that touched the same db.
-      await outboxDispatcher.stop();
+      await stopping;
+      await outboxDispatcher.drainOrphans();
       await bullWorker.close();
       await scanProgressConnection.quit().catch(() => undefined);
       await incrementalBullWorker.close();
@@ -3360,6 +3430,9 @@ async function bootstrap(): Promise<void> {
     bootstrapComplete = true;
   }
   heartbeatTick();
+  if (!shuttingDown && process.env.CHECKOUT_RECOVERY_TRIGGER === 'true') {
+    stopRecovery = startRecoveryTrigger();
+  }
 }
 
 // Boot-time errors (bad `DATABASE_URL`, Redis TLS failure, KMS

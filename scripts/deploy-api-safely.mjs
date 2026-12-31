@@ -2,6 +2,7 @@
  * CLI flags: https://docs.cloud.google.com/sdk/gcloud/reference/run/deploy
  * Traffic: https://docs.cloud.google.com/sdk/gcloud/reference/run/services/update-traffic
  */
+import { waitForRecovery, waitForAcks } from './executor-rollout.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomBytes } from 'node:crypto';
@@ -149,6 +150,9 @@ export async function deployApi({
   args,
   run,
   smoke = smokeApi,
+  firstActivationRollback,
+  verifyRecovery,
+  candidateMode,
   tag = `verify-${randomBytes(6).toString('hex')}`,
   log = console.log,
 }) {
@@ -193,6 +197,35 @@ export async function deployApi({
       throw new Error('Staged API driver differs from deployment manifest');
     log(`Checking candidate API smoke for ${candidate.revisionName}`);
     await smoke(candidate.url);
+    if (candidateMode) {
+      const deployed = JSON.parse(
+        await run([
+          'run',
+          'revisions',
+          'describe',
+          candidate.revisionName,
+          ...scope,
+          '--format=json(metadata.annotations,spec.containers)',
+        ]),
+      );
+      const cpu = deployed.metadata?.annotations?.['run.googleapis.com/cpu-throttling'] ?? 'true';
+      if (
+        cpu !== (candidateMode === 'request' ? 'true' : 'false') ||
+        !deployed.spec?.containers?.[0]?.env?.some(
+          (e) => e.name === 'CHECKOUT_RECOVERY_MODE' && e.value === candidateMode,
+        )
+      )
+        throw Error('Staged recovery CPU mode mismatch');
+      if (candidateMode === 'request') {
+        await new Promise((resolve) => setTimeout(resolve, 35000));
+        const response = await fetch(new URL('/api/readyz', candidate.url), {
+          redirect: 'error',
+          signal: AbortSignal.timeout(2000),
+        });
+        if (!response.ok || (await response.json()).status !== 'ok')
+          throw Error('Candidate failed idle readiness');
+      }
+    }
     if (trafficAssignment(await describe()) !== rollback)
       throw new Error('Serving traffic changed during smoke; refusing promotion');
     // Mark BEFORE invoking: a failed CLI response can follow an applied traffic change.
@@ -203,13 +236,15 @@ export async function deployApi({
       throw new Error('Candidate promotion was not confirmed');
     log(`Checking promoted API smoke for ${candidate.revisionName}`);
     await smoke(promoted.status.url);
+    if (verifyRecovery) await verifyRecovery(candidate.revisionName);
     log(`Verified and promoted ${candidate.revisionName}`);
   } catch (error) {
     failure = error;
-    if (promotionAttempted) {
+    if (promotionAttempted || firstActivationRollback) {
+      const restore = firstActivationRollback ?? rollback;
       try {
-        await update(`--to-revisions=${rollback}`);
-        if (trafficAssignment(await describe()) !== rollback)
+        await update(`--to-revisions=${restore}`);
+        if (trafficAssignment(await describe()) !== restore)
           throw new Error('Rollback readback mismatch', { cause: error });
         log('Restored previous API traffic assignment');
       } catch {
@@ -265,9 +300,69 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } else {
       if (command.slice(0, 4).join(' ') !== 'gcloud run deploy declutrmail-api')
         throw new Error('Only the API deploy command can be staged');
+      const args = command.slice(4);
+      if (
+        !args.some(
+          (a) => a.startsWith('--set-env-vars=') && a.includes(',CHECKOUT_RECOVERY_MODE=request,'),
+        ) ||
+        !args.includes('--cpu-throttling')
+      )
+        throw Error('Explicit request-based recovery required');
+      const scope = args.filter((a) => a.startsWith('--region=') || a.startsWith('--project='));
+      const serving = JSON.parse(
+        await run([
+          'run',
+          'services',
+          'describe',
+          SERVICE,
+          ...scope,
+          '--format=json(status.traffic)',
+        ]),
+      );
+      const initial = trafficAssignment(serving);
+      if (!/^declutrmail-api-[a-z0-9-]+=100$/.test(initial))
+        throw Error('API release requires single serving revision');
+      const previous = initial.split('=')[0];
+      const config = JSON.parse(
+        await run([
+          'run',
+          'revisions',
+          'describe',
+          previous,
+          ...scope,
+          '--format=json(spec.containers)',
+        ]),
+      );
+      const mode = config.spec.containers[0].env.find(
+        (e) => e.name === 'CHECKOUT_RECOVERY_MODE',
+      )?.value;
+      const worker = process.env.VERIFIED_WORKER_REVISION;
+      if (!/^declutrmail-worker-[a-z0-9-]+$/.test(worker ?? ''))
+        throw Error('Missing verified worker');
+      const verify = async (revision, expected) => {
+        const since = Date.now();
+        await waitForRecovery(revision, expected);
+        await waitForAcks(worker, since);
+      };
+      if (mode !== 'request') {
+        console.log('Proving worker identity and recovery while CPU remains allocated');
+        await deployApi({
+          args: args.map((a) =>
+            a === '--cpu-throttling'
+              ? '--no-cpu-throttling'
+              : a.replace(',CHECKOUT_RECOVERY_MODE=request,', ',CHECKOUT_RECOVERY_MODE=verify,'),
+          ),
+          run,
+          candidateMode: 'verify',
+          verifyRecovery: (revision) => verify(revision, 'verify'),
+        });
+      }
       await deployApi({
-        args: command.slice(4),
+        args,
         run,
+        firstActivationRollback: mode === 'request' ? undefined : initial,
+        candidateMode: 'request',
+        verifyRecovery: (revision) => verify(revision, 'request'),
       });
     }
   } catch (error) {

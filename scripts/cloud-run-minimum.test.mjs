@@ -55,7 +55,7 @@ test('requires a settled service floor and verifies the actual serving revision'
       verify({ ...service, status: { ...service.status, ...change } }, rev, false),
     );
 });
-test('API remains warm with always-on CPU and max three', async () => {
+test('API remains warm with request-based CPU and max three', async () => {
   const name = 'declutrmail-api-abc';
   await verifyMinimum('api', true, async (type, resource, region) => {
     assert.equal(region, 'us-central1');
@@ -68,7 +68,11 @@ test('API remains warm with always-on CPU and max three', async () => {
     return {
       metadata: {
         name,
-        annotations: { ...rev.metadata.annotations, 'autoscaling.knative.dev/maxScale': '3' },
+        annotations: {
+          ...rev.metadata.annotations,
+          'run.googleapis.com/cpu-throttling': 'true',
+          'autoscaling.knative.dev/maxScale': '3',
+        },
       },
     };
   });
@@ -84,5 +88,7 @@ test('deployment refuses retained targets before building and checks both floors
     yaml.indexOf('node scripts/cloud-run-minimum.mjs after') >
       yaml.indexOf('gcloud run deploy declutrmail-api'),
   );
-  assert.equal(yaml.match(/--no-cpu-throttling \\/g)?.length, 2);
+  assert.equal(yaml.match(/--no-cpu-throttling \\/g)?.length, 1);
+  assert.match(yaml, /--cpu-throttling /);
+  assert.match(yaml, /CHECKOUT_RECOVERY_MODE=request/);
 });
