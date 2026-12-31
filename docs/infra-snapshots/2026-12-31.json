@@ -1,6 +1,6 @@
 {
   "snapshot_date": "2026-12-31",
-  "snapshot_ts": "2026-12-31T20:05:14Z",
+  "snapshot_ts": "2026-12-31T21:43:16Z",
   "gcp_project": "declutrmail-ai-prod",
   "cloud_run": {
     "api": {
@@ -8,13 +8,13 @@
       "latest_revision": [
         {
           "metadata": {
-            "creationTimestamp": "2026-12-31T20:03:39.947641Z",
-            "name": "declutrmail-api-01126-weg"
+            "creationTimestamp": "2026-12-31T21:40:24.488308Z",
+            "name": "declutrmail-api-01135-mox"
           },
           "spec": {
             "containers": [
               {
-                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:447704dbd16e57cb4243b1a895685aea94aab9008278cfd9088a77c8a4037253"
+                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:be8ab9522fe22ecf566616454bba842fa855d34fe28c7d63284b3c78df58a130"
               }
             ]
           },
@@ -84,6 +84,9 @@
                     },
                     {
                       "name": "NODE_ENV"
+                    },
+                    {
+                      "name": "CHECKOUT_RECOVERY_MODE"
                     },
                     {
                       "name": "API_DB_DRIVER"
@@ -193,24 +196,40 @@
           "traffic": [
             {
               "percent": 100,
-              "revisionName": "declutrmail-api-01126-weg"
+              "revisionName": "declutrmail-api-01135-mox"
             }
           ]
         }
       }
     },
     "worker": {
-      "service": "declutrmail-worker",
+      "service": "declutrmail-worker-pool",
+      "instance_splits": [
+        {
+          "revisionName": "declutrmail-worker-pool-00001-slk",
+          "percent": 100
+        }
+      ],
+      "traffic": {
+        "status": {
+          "traffic": [
+            {
+              "revisionName": "declutrmail-worker-pool-00001-slk",
+              "percent": 100
+            }
+          ]
+        }
+      },
       "latest_revision": [
         {
           "metadata": {
-            "creationTimestamp": "2026-12-31T20:02:35.316926Z",
-            "name": "declutrmail-worker-00350-g7c"
+            "name": "declutrmail-worker-pool-00001-slk",
+            "creationTimestamp": "2026-12-31T21:37:49.368732Z"
           },
           "spec": {
             "containers": [
               {
-                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:447704dbd16e57cb4243b1a895685aea94aab9008278cfd9088a77c8a4037253"
+                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:be8ab9522fe22ecf566616454bba842fa855d34fe28c7d63284b3c78df58a130"
               }
             ]
           },
@@ -230,45 +249,6 @@
               "containers": [
                 {
                   "env": [
-                    {
-                      "name": "ANTHROPIC_API_KEY"
-                    },
-                    {
-                      "name": "SENTRY_DSN"
-                    },
-                    {
-                      "name": "DATABASE_URL"
-                    },
-                    {
-                      "name": "REDIS_URL"
-                    },
-                    {
-                      "name": "GOOGLE_CLIENT_SECRET"
-                    },
-                    {
-                      "name": "JWT_ACCESS_SECRET"
-                    },
-                    {
-                      "name": "JWT_REFRESH_SECRET"
-                    },
-                    {
-                      "name": "RESEND_API_KEY"
-                    },
-                    {
-                      "name": "UNSUBSCRIBE_TOKEN_SECRET"
-                    },
-                    {
-                      "name": "PADDLE_API_KEY"
-                    },
-                    {
-                      "name": "RAZORPAY_KEY_ID"
-                    },
-                    {
-                      "name": "RAZORPAY_KEY_SECRET"
-                    },
-                    {
-                      "name": "BRANDFETCH_API_KEY"
-                    },
                     {
                       "name": "NODE_OPTIONS"
                     },
@@ -307,6 +287,12 @@
                     },
                     {
                       "name": "REASONING_TIMEOUT_MS"
+                    },
+                    {
+                      "name": "WORKER_OWNERSHIP"
+                    },
+                    {
+                      "name": "CHECKOUT_RECOVERY_TRIGGER"
                     },
                     {
                       "name": "WORKER_SENTRY_ENABLED"
@@ -358,22 +344,51 @@
                     },
                     {
                       "name": "BILLING_PASS_ENABLED"
+                    },
+                    {
+                      "name": "ANTHROPIC_API_KEY"
+                    },
+                    {
+                      "name": "SENTRY_DSN"
+                    },
+                    {
+                      "name": "DATABASE_URL"
+                    },
+                    {
+                      "name": "REDIS_URL"
+                    },
+                    {
+                      "name": "GOOGLE_CLIENT_SECRET"
+                    },
+                    {
+                      "name": "JWT_ACCESS_SECRET"
+                    },
+                    {
+                      "name": "JWT_REFRESH_SECRET"
+                    },
+                    {
+                      "name": "RESEND_API_KEY"
+                    },
+                    {
+                      "name": "UNSUBSCRIBE_TOKEN_SECRET"
+                    },
+                    {
+                      "name": "PADDLE_API_KEY"
+                    },
+                    {
+                      "name": "RAZORPAY_KEY_ID"
+                    },
+                    {
+                      "name": "RAZORPAY_KEY_SECRET"
+                    },
+                    {
+                      "name": "BRANDFETCH_API_KEY"
                     }
                   ]
                 }
               ]
             }
           }
-        }
-      },
-      "traffic": {
-        "status": {
-          "traffic": [
-            {
-              "percent": 100,
-              "revisionName": "declutrmail-worker-00350-g7c"
-            }
-          ]
         }
       }
     }
