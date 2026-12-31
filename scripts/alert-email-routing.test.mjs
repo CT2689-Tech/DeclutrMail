@@ -1,3 +1,4 @@
+import { expandConditions } from './worker-pool-monitoring.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -807,4 +808,17 @@ test('rollout and scheduled digest use existing WIF and daily cadence without pa
   assert.match(workflow, /smoke ROUTING_VERIFICATION log insertId and day/);
   assert.doesNotMatch(workflow, /Gmail ID/);
   assert.doesNotMatch(workflow, /inbox delivery/);
+});
+
+test('dual resource routing preserves both mailbox condition identities in either order', () => {
+  const policies = fixture();
+  const stuck = policies.find((p) => p.displayName === stuckMailboxPolicy().displayName);
+  stuck.conditions = expandConditions(stuck.conditions).reverse();
+  stuck.conditions[0].name = 'conditions/pool';
+  const result = routingPlan(policies, checks, channel).find(
+    (p) => p.displayName === stuck.displayName,
+  );
+  assert.deepEqual(result.conditions, stuck.conditions);
+  stuck.conditions.push(stuck.conditions[0]);
+  assert.throws(() => routingPlan(policies, checks, channel), /Unexpected/);
 });

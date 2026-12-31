@@ -208,7 +208,13 @@ function registryFixture({ api, worker, pool, tags = new Map(), jobs = [], optio
   const history = {
     'declutrmail-api': api,
     'declutrmail-worker': worker,
-    'declutrmail-worker-pool': pool,
+    'declutrmail-worker-pool':
+      options.noPool || options.poolError
+        ? undefined
+        : (pool ?? {
+            revisions: deployHistory('declutrmail-worker-pool', 1, 3000),
+            serving: 'declutrmail-worker-pool-00000',
+          }),
   };
   const fixed = [['latest', sha(1)], ...(options.noProbe ? [] : [[PINNED[0].source, PROBE]])];
   const run = (...args) => {
@@ -335,7 +341,7 @@ test('first run creates every serving slot and protects current plus five rollba
   assert.deepEqual(
     new Set(result.protectedDigests),
     new Set([
-      ...[1007, 1006, 1005, 1004, 1003, 1002, 2007, 2006, 2005, 2004, 2003, 2002].map(sha),
+      ...[1007, 1006, 1005, 1004, 1003, 1002, 2007, 2006, 2005, 2004, 2003, 2002, 3000].map(sha),
       PROBE,
     ]),
   );
@@ -462,7 +468,7 @@ test('the cleanup policy never deletes the serving image or the last five rollba
     PROBE,
   ]);
   for (const digest of protectedDigests) assert.ok(!gone.has(digest), `${digest} would be deleted`);
-  assert.equal(protectedDigests.length, 2 * (1 + ROLLBACK_SLOTS) + 1);
+  assert.equal(protectedDigests.length, 2 * (1 + ROLLBACK_SLOTS) + 2);
   // Negative control: images older than the five rollbacks lose protection, so growth stops.
   assert.deepEqual([...gone], [sha(1000), sha(1001), sha(2000), sha(2001)]);
 });
@@ -497,11 +503,10 @@ test('production sources protect the API, the legacy worker service and the work
   assert.equal(fixture.tags.get('retain-declutrmail-worker-pool-00002'), sha(3002));
 });
 
-test('only a definite not-found skips the optional pool; a required source must exist', () => {
-  const absent = registryFixture(twoServices());
-  const lines = [];
-  pinProductionImages({ run: absent.run, log: (l) => lines.push(l), namespace: 'deploy' });
-  assert.ok(lines.some((l) => l.includes('declutrmail-worker-pool does not exist')));
+test('absence or denial of a required source prevents all writes', () => {
+  const absent = registryFixture({ ...twoServices(), options: { noPool: true } });
+  assert.throws(() => pin(absent), /Command failed/);
+  assert.equal(absent.writes.length, 0);
   const denied = registryFixture({ ...twoServices(), options: { poolError: true } });
   assert.throws(() => pin(denied), /Command failed/);
   assert.equal(denied.writes.length, 0);
@@ -513,9 +518,11 @@ test('only a definite not-found skips the optional pool; a required source must 
 test('every Cloud Run resource the deploy workflow deploys is a required source', () => {
   const workflow = readFileSync('.github/workflows/deploy-cloud-run.yml', 'utf8');
   const targets = [
-    ...workflow.matchAll(/gcloud run (?:worker-pools )?deploy (declutrmail-[a-z-]+)/g),
+    ...workflow.matchAll(
+      /(?:gcloud run deploy|node scripts\/release-pool\.mjs) (declutrmail-[a-z-]+)/g,
+    ),
   ].map((m) => m[1]);
-  assert.ok(targets.includes('declutrmail-api') && targets.includes('declutrmail-worker'));
+  assert.ok(targets.includes('declutrmail-api') && targets.includes('declutrmail-worker-pool'));
   for (const name of targets)
     assert.ok(
       SOURCES.some((s) => s.name === name && s.required),
@@ -717,3 +724,10 @@ for (const options of [{ writeError: true }, { missingReadback: true }])
     );
     assert.ok(!lines.some((l) => l.startsWith('Protected')), lines.join('\n'));
   });
+
+test('retired service cannot be the target of a routine worker rollback', () => {
+  assert.throws(
+    () => rollbackTraffic({ role: 'worker', revision: 'declutrmail-worker-00350-g7c' }),
+    /Legacy service/,
+  );
+});

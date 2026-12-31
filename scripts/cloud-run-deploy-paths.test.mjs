@@ -20,20 +20,15 @@ const script = fileURLToPath(new URL('./cloud-run-deploy-paths.mjs', import.meta
 test('push path patterns match the workflow and manual dispatch is unfiltered', () => {
   assert.deepEqual(pushPathPatterns(workflow), PUSH_PATH_PATTERNS);
   assert.equal(dispatchIgnoresPaths(workflow), true);
-  assert.match(workflow, /gcloud run deploy declutrmail-worker/);
+  assert.match(workflow, /node scripts\/release-pool\.mjs declutrmail-worker-pool/);
   assert.match(workflow, /if: needs\.await-ci\.outputs\.deploy == 'true'/);
 });
 
-test('worker traffic is routed to the new revision before the billing notice check', () => {
-  const deployAt = workflow.indexOf('gcloud run deploy declutrmail-worker');
-  const smokeAt = workflow.indexOf('- name: Smoke worker revision');
-  const verifyAt = workflow.indexOf('- name: Verify billing notice worker before API producers');
-  assert.ok(deployAt > 0 && deployAt < smokeAt && smokeAt < verifyAt);
-  assert.match(workflow, /node scripts\/release-worker.mjs gcloud run deploy declutrmail-worker/);
-  assert.doesNotMatch(workflow.slice(deployAt, verifyAt), /--to-latest/);
-  const smoke = workflow.slice(smokeAt, verifyAt);
-  assert.match(smoke, /latestCreatedRevisionName/);
-  assert.match(smoke, /test "\$SERVING" = "\$REVISION"/);
+test('verify the worker pool before API producers', () => {
+  const deployAt = workflow.indexOf('node scripts/release-pool.mjs declutrmail-worker-pool');
+  const apiAt = workflow.indexOf('node scripts/deploy-api-safely.mjs gcloud');
+  assert.ok(deployAt > 0 && deployAt < apiAt);
+  assert.doesNotMatch(workflow, /gcloud run deploy declutrmail-worker|--to-latest/);
 });
 
 test('a narrow paths allowlist is rejected', () => {

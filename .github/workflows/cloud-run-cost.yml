@@ -13,6 +13,8 @@ on:
       - '.github/scripts/worker-pool-preflight.mjs'
       - '.github/workflows/cloud-run-cost.yml'
       - 'scripts/infra-observability.mjs'
+      - 'scripts/release-pool.mjs'
+      - 'scripts/executor-rollout.mjs'
 
 permissions:
   contents: read

@@ -88,7 +88,7 @@ test('deployment refuses retained targets before building and checks both floors
     yaml.indexOf('node scripts/cloud-run-minimum.mjs after') >
       yaml.indexOf('gcloud run deploy declutrmail-api'),
   );
-  assert.equal(yaml.match(/--no-cpu-throttling \\/g)?.length, 1);
+  assert.doesNotMatch(yaml, /--no-cpu-throttling/);
   assert.match(yaml, /--cpu-throttling /);
   assert.match(yaml, /CHECKOUT_RECOVERY_MODE=request/);
 });

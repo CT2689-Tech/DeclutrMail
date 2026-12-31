@@ -1,3 +1,5 @@
+import { inspect } from './release-pool.mjs';
+import { waitForAcks, waitForActive } from './executor-rollout.mjs';
 /** Keep serving and recent rollback images addressable when the registry removes old build artifacts. */
 import { guarded } from './release-worker.mjs';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +16,7 @@ export const JOB_SLOTS = 4;
 // writer can never move another writer's tags, so a stale run cannot undo a newer one.
 export const NAMESPACES = { deploy: 'serving-', observed: 'serving-observed-' };
 // The disabled legacy worker service stays a source: it is the worker pool's rollback path.
-// When the pool becomes a deploy target, mark it required (a test reads the deploy workflow).
+// Require a successful read of all three sources before touching retention tags.
 export const SOURCES = [
   { role: 'api', kind: 'service', name: 'declutrmail-api', region: 'us-central1', required: true },
   {
@@ -29,7 +31,7 @@ export const SOURCES = [
     kind: 'workerPool',
     name: 'declutrmail-worker-pool',
     region: 'us-west1',
-    required: false,
+    required: true,
   },
 ];
 // Images a workflow runs by a fixed tag instead of a release.
@@ -441,6 +443,8 @@ export function rollbackTraffic({
   log = console.log,
   sources = SOURCES,
 }) {
+  if (role === 'worker')
+    throw Error('Legacy service is stopped. Use worker-pool rollback or guarded handoff recovery.');
   const source = sources.find((s) => s.role === role);
   if (!source) throw new Error(`Unknown role ${role}`);
   if (!REVISION.test(revision ?? '') || !revision.startsWith(`${source.name}-`))
@@ -471,9 +475,22 @@ export function rollbackTraffic({
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name) =>
     process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-  if (arg('rollback-role'))
-    rollbackTraffic({ role: arg('rollback-role'), revision: arg('rollback-revision') });
-  else {
+  if (arg('rollback-role')) {
+    const role = arg('rollback-role'),
+      revision = arg('rollback-revision');
+    const start = Date.now();
+    if (role === 'worker-pool') {
+      const prior = await inspect();
+      if (!prior.revision || prior.revision === revision)
+        throw Error('Expected a different live pool revision');
+    }
+    rollbackTraffic({ role, revision });
+    if (role === 'worker-pool') {
+      const instance = await waitForActive(revision, start);
+      await waitForAcks(revision, start, undefined, undefined, instance);
+      if ((await inspect()).revision !== revision) throw Error('Worker rollback unverified');
+    }
+  } else {
     const { unknown } = pinProductionImages({ namespace: arg('namespace') });
     // The reconciler is where stale tags get noticed; the deploy only warns.
     if (unknown.length && arg('namespace') === 'observed') process.exitCode = 1;

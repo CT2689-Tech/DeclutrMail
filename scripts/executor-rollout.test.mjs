@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { events, waitForActive, waitForRecovery, recoveryReady } from './executor-rollout.mjs';
+import {
+  events,
+  waitForAcks,
+  waitForActive,
+  waitForRecovery,
+  recoveryReady,
+} from './executor-rollout.mjs';
 import { releaseWorker, guarded } from './release-worker.mjs';
 const none = async () => {};
 const ownership = { instance: 'w', kind: 'worker.ownership_acquired' };
@@ -215,4 +221,17 @@ test('an early deploy failure leaves the hold intact for guarded retry', async (
     ),
   );
   assert.deepEqual(h.calls, [held]);
+});
+
+test('one live owner must confirm both recovery runs', async () => {
+  const a = { kind: 'worker.checkout_recovery_ack', instance: 'one', at: 0 };
+  const b = { ...a, at: 60000 };
+  await waitForAcks('test', 0, async () => [a, b], none, 'one');
+  for (const signals of [
+    [a, { ...b, instance: 'other' }],
+    [a, b, { kind: 'worker.ownership_lost' }],
+    [a, { kind: 'worker.shutdown' }, b],
+  ]) {
+    await assert.rejects(waitForAcks('test', 0, async () => signals, none, 'one'));
+  }
 });

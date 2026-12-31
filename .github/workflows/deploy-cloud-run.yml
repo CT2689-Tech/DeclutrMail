@@ -278,7 +278,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       - name: Verify deployment safety contracts
-        run: node --test scripts/executor-rollout.test.mjs scripts/cloud-run-minimum.test.mjs scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
+        run: node --test scripts/release-pool.test.mjs scripts/executor-rollout.test.mjs scripts/cloud-run-minimum.test.mjs scripts/deploy-api-safely.test.mjs scripts/live-india-billing-env.test.mjs scripts/check-billing-queue-runtime.test.mjs
 
       - name: Check for unexpected traffic and retained worker or API tags
         run: node scripts/cloud-run-minimum.mjs before
@@ -311,6 +311,15 @@ jobs:
             -t "$LATEST_TAG" \
             .
           docker push "$SHA_TAG"
+          # Resolve the pushed Linux manifest, including image indexes with attestations.
+          docker buildx imagetools inspect "$SHA_TAG" --raw > "$RUNNER_TEMP/api-manifest"
+          if jq -e '.manifests' "$RUNNER_TEMP/api-manifest" >/dev/null; then
+            DIGEST=$(jq -er '[.manifests[]|select(.platform.os=="linux" and .platform.architecture=="amd64")]|if length==1 then .[0].digest else error("Expected one Linux image") end' "$RUNNER_TEMP/api-manifest")
+          else
+            DIGEST=$(docker image inspect "$SHA_TAG" --format '{{json .RepoDigests}}' | jq -er --arg prefix "${SHA_TAG%:*}@" '[.[]|select(startswith($prefix))]|unique|if length==1 then .[0]|split("@")[1] else error("Expected one repository digest") end')
+          fi
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "worker_image=${SHA_TAG%:*}@$DIGEST" >> "$GITHUB_OUTPUT"
           docker push "$LATEST_TAG"
           echo "image=$SHA_TAG" >> "$GITHUB_OUTPUT"
 
@@ -343,28 +352,13 @@ jobs:
       # every consumer that could receive it before the producer starts
       # sending it.
       - name: Deploy declutrmail-worker (BullMQ + health)
+        id: pool
         env:
-          IMAGE: ${{ steps.build.outputs.image }}
+          IMAGE: ${{ steps.build.outputs.worker_image }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Worker shares the API image — only the entrypoint differs.
-          # `--command="node"` + `--args=...` overrides the image CMD.
-          # Worker is `--no-allow-unauthenticated` (no public HTTP).
-          # `--port=8080` is required so the Cloud Run startup probe
-          # passes; the in-process health server (see
-          # `apps/api/src/worker.ts startHealthServer()`) listens there.
-          #
-          # `--no-cpu-throttling` + `--cpu-boost` (2026-06-08 session
-          # — FOUNDER-FOLLOWUPS entry). BullMQ workers have no inbound
-          # HTTP traffic so Cloud Run's request-only CPU allocation
-          # throttles them between job ticks, killing gRPC connection
-          # pools to KMS / Gmail / Supabase. Cold reconnect spirals
-          # blow past BullMQ's stalled-lock check (30s) and the job is
-          # marked failed. `--no-cpu-throttling` keeps connections
-          # warm at ~2x the request-only cost (~$30-50/mo). The API
-          # service also keeps CPU allocated to preserve database connections.
-          #
+          # The pool keeps its CPU continuously and has no public endpoint.
           # Launch sizing (C1, D193): 1 vCPU + 1Gi, min 1, max 1.
           # It ran at 2 vCPU + 2Gi from 2026-10-11 to 2026-11-18. The
           # Nov 10 revisit found that size unused: the October 2026
@@ -375,26 +369,8 @@ jobs:
           # The 2026-08-21 bill recorded 1 vCPU / 1Gi as $50.51/mo.
           # Go back to 2 vCPU + 2Gi if the worker memory-limit alert
           # fires or initial-sync queue wait pages. # revisit Nov 10
-          # max-instances stays 1: see the orphan-guard pin below.
-          #
-          # `--max-instances=1` is ALSO a correctness dependency now, not
-          # just cost sizing (2026-09-29, D13): `OutboxDispatcherWorker`'s
-          # orphan guard (`packages/workers/src/outbox-dispatcher.worker.ts`)
-          # is process-local — it stops one instance from re-invoking its
-          # own abandoned consumer call, not two SEPARATE instances from
-          # each thinking they alone own a given orphan. Before the
-          # dispatcher had a per-call `consumerTimeoutMs` bound, a deploy's
-          # brief two-instance overlap window didn't matter here — a
-          # consumer call held its `FOR UPDATE` row lock for its whole
-          # duration, so Postgres itself kept two instances from
-          # double-processing a row. Now a call can be abandoned and its
-          # row released before it settles, so raising this past 1
-          # (e.g. the "max 3" revert above) needs a DB-backed lease
-          # replacing the in-memory orphan guard FIRST — see that file's
-          # class docstring, "Orphan guard" section.
-          #
-          # WORKER_*DRAIN_DELAY/STALLED_INTERVAL — BullMQ idle-poll
-          # tuning. Launch restores user-facing 10s/60s and cron 60s/300s
+          # Admission requires a shared DB lock even during revision overlap.
+          # BullMQ polling. Launch restores user-facing 10s/60s and cron 60s/300s
           # (D193). Pickup stays marker-driven; the tighter idle re-poll
           # only shortens the missed-marker fallback and crash recovery.
           # Idle Redis commands rise versus the 2026-07-15 slowdown that
@@ -417,76 +393,19 @@ jobs:
           # any pool size above needs pool_size raised first, and Postgres
           # max_connections (60) must stay above pool_size plus Supabase's own
           # connections. postgres.js must not use transaction pooling.
-          # Keep the minimum on each service. A tagged test or rollback
-          # revision must not reserve another permanent instance. Clear
-          # the inherited revision floor explicitly on both services.
-          node scripts/release-worker.mjs gcloud run deploy declutrmail-worker \
+          # Verify startup, ownership, billing notices and recovery before producers.
+          node scripts/release-pool.mjs declutrmail-worker-pool \
             --image="$IMAGE" \
-            --region="$WORKER_REGION" \
-            --project="$PROJECT" \
             --service-account="$RUNTIME_SA" \
-            --min=1 \
-            --min-instances=default \
-            --max-instances=1 \
+            --instances=1 \
             --memory=1Gi \
             --cpu=1 \
-            --cpu-boost \
-            --no-cpu-throttling \
-            --port=8080 \
-            --no-allow-unauthenticated \
-            --startup-probe="httpGet.path=/,httpGet.port=8080,periodSeconds=10,timeoutSeconds=5,failureThreshold=24" \
-            --liveness-probe="httpGet.path=/,httpGet.port=8080,periodSeconds=30,timeoutSeconds=5,failureThreshold=3" \
-            --command="node" \
-            --args="src/worker.ts" \
             --set-env-vars="^|^NODE_OPTIONS=--enable-source-maps --import @sentry/node/import --import @swc-node/register/esm-register|NODE_ENV=production|KMS_KEY_RESOURCE=$KMS_KEY_RESOURCE|GOOGLE_CLOUD_PROJECT_ID=$PROJECT|GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID|GMAIL_PUBSUB_TOPIC=$GMAIL_PUBSUB_TOPIC|GMAIL_QUOTA_UNITS_PER_MIN=12000|GMAIL_QUOTA_METRIC=gmail.googleapis.com/default|SENTRY_RELEASE=$GITHUB_SHA|WEB_URL=https://app.declutrmail.com|EMAIL_REPLY_TO=support@declutrmail.com|REASONING_RATE_PER_MIN=400|REASONING_TIMEOUT_MS=12000|WORKER_OWNERSHIP=required|CHECKOUT_RECOVERY_TRIGGER=true|WORKER_SENTRY_ENABLED=true|WORKER_DB_POOL_MAX=3|WORKER_LOCK_POOL_MAX=3|WORKER_SWEEP_STATEMENT_TIMEOUT_MS=25000|WORKER_DRAIN_DELAY_SEC=10|WORKER_STALLED_INTERVAL_MS=60000|WORKER_CRON_DRAIN_DELAY_SEC=60|WORKER_CRON_STALLED_INTERVAL_MS=300000|DOMAIN_ICON_WEBSITE_FALLBACK_ENABLED=true|API_URL=https://api.declutrmail.com|PADDLE_ENV=production|BILLING_APP_NOTICES_ENABLED=$BILLING_APP_NOTICES_ENABLED|BILLING_APP_NOTICES_START_AT=$BILLING_APP_NOTICES_START_AT|UNSUB_SEND_ENABLED=true|PRICING_V2=true|METER_V2=true|BILLING_PASS_ENABLED=true" \
-            --update-secrets="ANTHROPIC_API_KEY=anthropic-api-key-prod:latest,SENTRY_DSN=sentry-dsn-api:latest,DATABASE_URL=database-url-prod:latest,REDIS_URL=redis-url-prod:latest,GOOGLE_CLIENT_SECRET=google-oauth-client-secret-prod:latest,JWT_ACCESS_SECRET=jwt-access-secret-prod:latest,JWT_REFRESH_SECRET=jwt-refresh-secret-prod:latest,RESEND_API_KEY=resend-api-key-prod:latest,UNSUBSCRIBE_TOKEN_SECRET=unsubscribe-token-secret-prod:latest,PADDLE_API_KEY=paddle-api-key-prod:latest,RAZORPAY_KEY_ID=razorpay-key-id-prod:latest,RAZORPAY_KEY_SECRET=razorpay-key-secret-prod:latest,BRANDFETCH_API_KEY=brandfetch-api-key-prod:latest" \
-            --quiet
+            --set-secrets="ANTHROPIC_API_KEY=anthropic-api-key-prod:latest,SENTRY_DSN=sentry-dsn-api:latest,DATABASE_URL=database-url-prod:latest,REDIS_URL=redis-url-prod:latest,GOOGLE_CLIENT_SECRET=google-oauth-client-secret-prod:latest,JWT_ACCESS_SECRET=jwt-access-secret-prod:latest,JWT_REFRESH_SECRET=jwt-refresh-secret-prod:latest,RESEND_API_KEY=resend-api-key-prod:latest,UNSUBSCRIBE_TOKEN_SECRET=unsubscribe-token-secret-prod:latest,PADDLE_API_KEY=paddle-api-key-prod:latest,RAZORPAY_KEY_ID=razorpay-key-id-prod:latest,RAZORPAY_KEY_SECRET=razorpay-key-secret-prod:latest,BRANDFETCH_API_KEY=brandfetch-api-key-prod:latest"
 
-      - name: Smoke worker revision
-        run: |
-          set -euo pipefail
-          # Worker URL is private (--no-allow-unauthenticated). We can't
-          # hit it from CI. Instead, assert via the Cloud Run control plane
-          # that the revision this release created is Ready and is the one
-          # serving. The HTTP startup probe now requires bootstrapComplete,
-          # not merely an open TCP port.
-          SERVICE=$(gcloud run services describe declutrmail-worker \
-            --region="$WORKER_REGION" --project="$PROJECT" --format=json)
-          REVISION=$(jq -er '.status.latestCreatedRevisionName' <<<"$SERVICE")
-          SERVING=$(jq -er '
-            .status.traffic | map(select((.percent // 0) > 0)) |
-            if length == 1 and .[0].percent == 100 then .[0].revisionName
-            else error("Worker must have one 100% serving revision") end' <<<"$SERVICE")
-          STATUS=$(gcloud run revisions describe "$REVISION" \
-            --region="$WORKER_REGION" --project="$PROJECT" \
-            --format="value(status.conditions[0].status)")
-          echo "Worker revision $REVISION status: $STATUS; serving: $SERVING"
-          test "$STATUS" = "True" || (echo "Worker revision NOT Ready" && exit 1)
-          test "$SERVING" = "$REVISION" || (echo "New worker revision is NOT serving" && exit 1)
-
-      - name: Verify billing notice worker before API producers
-        run: |
-          set -euo pipefail
-          NOTICE_REVISION=$(gcloud run services describe declutrmail-worker \
-            --region="$WORKER_REGION" --project="$PROJECT" \
-            --format='json(status.traffic)' | jq -er '
-              .status.traffic | map(select((.percent // 0) > 0)) |
-              if length == 1 and .[0].percent == 100 then .[0].revisionName
-              else error("Notice worker must have one 100% serving revision") end')
-          gcloud run revisions describe "$NOTICE_REVISION" \
-            --region="$WORKER_REGION" --project="$PROJECT" \
-            --format='json(spec.containers[0].env)' | jq -e \
-              --arg enabled "$BILLING_APP_NOTICES_ENABLED" \
-              --arg start "$BILLING_APP_NOTICES_START_AT" --arg sha "$GITHUB_SHA" '
-              (.spec.containers[0].env | map({key: .name, value: .value}) | from_entries) as $env |
-              $env.BILLING_APP_NOTICES_ENABLED == $enabled and
-              $env.BILLING_APP_NOTICES_START_AT == $start and
-              $env.SENTRY_RELEASE == $sha and
-              ([.spec.containers[0].env[]? |
-                select(.name == "BILLING_UPGRADE_REFUND_RESTORE_ENABLED")] |
-                all(.value == "false" and (has("valueFrom") | not) and (has("valueSource") | not)))'
-          echo "VERIFIED_WORKER_REVISION=$NOTICE_REVISION" >> "$GITHUB_ENV"
-          echo "Notice worker serving $NOTICE_REVISION; enrollment $BILLING_APP_NOTICES_START_AT"
+      - name: Recover interrupted worker handoff
+        if: always() && (steps.pool.outcome == 'failure' || steps.pool.outcome == 'cancelled')
+        run: node scripts/release-pool.mjs --recover="run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
       - name: Deploy declutrmail-api (HTTP)
         id: deploy_api

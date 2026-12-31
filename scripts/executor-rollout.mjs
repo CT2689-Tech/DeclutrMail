@@ -65,10 +65,25 @@ export async function waitForRecovery(revision, mode, read = events, pause = sle
   throw new Error('No verified recurring recovery on the promoted API');
 }
 
-export async function waitForAcks(revision, since, read = events, pause = sleep) {
+export async function waitForAcks(revision, since, read = events, pause = sleep, owner) {
   for (let n = 0; n < 17; n++) {
-    const records = await read(revision, since, ['worker.checkout_recovery_ack']);
-    if (records.length >= 2 && records.at(-1).at - records[0].at >= 45000) return;
+    const records = await read(revision, since, [
+      'worker.checkout_recovery_ack',
+      'worker.ownership_lost',
+      'worker.shutdown',
+      'worker.boot_failed',
+      'worker.ownership_acquired',
+    ]);
+    const lastChange = records.findLastIndex((e) => e.kind !== 'worker.checkout_recovery_ack');
+    const acks = records.slice(lastChange + 1);
+    const expected = owner ?? acks[0]?.instance;
+    if (
+      expected &&
+      acks.length >= 2 &&
+      acks.every((e) => e.instance === expected) &&
+      acks.at(-1).at - acks[0].at >= 45000
+    )
+      return;
     await pause(10000);
   }
   throw Error('Worker has not confirmed recurring recovery');
@@ -91,7 +106,7 @@ export async function waitForActive(revision, since, read = events, pause = slee
       records[acquired].instance &&
       records[acquired].instance === records.at(-1).instance
     )
-      return;
+      return records[acquired].instance;
     await pause(5000);
   }
   throw new Error('Worker has not established ownership and a successful heartbeat');

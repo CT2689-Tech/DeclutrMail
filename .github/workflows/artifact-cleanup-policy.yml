@@ -33,7 +33,7 @@ on:
         required: false
         default: ''
       rollback_role:
-        description: 'rollback only: api, worker or worker-pool'
+        description: 'rollback only: api or worker-pool'
         type: string
         required: false
         default: ''
@@ -77,6 +77,9 @@ jobs:
         run: node scripts/pin-production-images.mjs --namespace=observed
 
   rollback:
+    concurrency:
+      group: deploy-cloud-run-production
+      cancel-in-progress: false
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rollback' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
