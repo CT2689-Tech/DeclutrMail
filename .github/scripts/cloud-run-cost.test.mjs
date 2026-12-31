@@ -78,15 +78,17 @@ test('missing Monitoring prevents a clean preflight without masking the independ
     assert.match(output.join(' '), /48.71/);
     const route = channel();
     const dailySend = async (url, method, body) => {
-      if (url.endsWith('queries')) return days(Date.now(), 1.5);
-      if (url.includes('monitoring.googleapis.com') || url.includes('entries:list'))
+      // Include the extended January retry window regardless of the CI date.
+      if (url.endsWith('queries')) return days(Date.now(), 1.5, 10);
+      if (new URL(url).hostname === 'monitoring.googleapis.com' || url.includes('entries:list'))
         return route.send(url, method, body);
       return send(url);
     };
     assert.equal(await audit(dailySend, 'daily', () => {}), true);
     assert.equal(
       await audit(
-        async (...args) => (args[0].endsWith('queries') ? days(Date.now(), 5) : dailySend(...args)),
+        async (...args) =>
+          args[0].endsWith('queries') ? days(Date.now(), 5, 10) : dailySend(...args),
         'daily',
         () => {},
       ),
