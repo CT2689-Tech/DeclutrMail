@@ -8,6 +8,11 @@ import { toSessionPoolUrl } from './session-pool-url.js';
 const NAMESPACE = 169491289;
 const roles = { worker: 1, recovery: 2 } as const;
 
+// Boot errors reach telemetry. Keep driver details and DSNs out of the cause chain.
+function connectionFailure(err: unknown) {
+  return new Error(isPoolFull(err) ? 'EMAXCONNSESSION' : 'Executor connection failed');
+}
+
 export function executorClient(env: NodeJS.ProcessEnv = process.env) {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL required');
   const options = nodePostgresPoolOptions({
@@ -67,9 +72,7 @@ export async function openExecutorSession(
     connected = true;
   } catch (err) {
     await close().catch(() => undefined);
-    throw new Error(isPoolFull(err) ? 'EMAXCONNSESSION' : 'Executor connection failed', {
-      cause: 'Session unavailable',
-    });
+    throw connectionFailure(err);
   }
   return {
     close,

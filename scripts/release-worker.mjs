@@ -117,7 +117,7 @@ export async function releaseWorker(
       if (current() !== held) throw Error('Legacy assignment changed');
     } catch (error) {
       if (current() !== previous) route(previous);
-      if (current() !== previous) throw Error('Legacy restore unconfirmed');
+      if (current() !== previous) throw Error('Legacy restore unconfirmed', { cause: error });
       throw error;
     }
   }

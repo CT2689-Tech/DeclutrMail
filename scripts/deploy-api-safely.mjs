@@ -247,7 +247,7 @@ export async function deployApi({
       try {
         const current = trafficAssignment(await describe());
         if (current !== rollback && current !== promotedAssignment)
-          throw Error('Traffic changed outside the release');
+          throw Error('Traffic changed outside the release', { cause: error });
         await update(`--to-revisions=${restore}`);
         if (trafficAssignment(await describe()) !== restore)
           throw new Error('Rollback readback mismatch', { cause: error });
