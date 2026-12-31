@@ -1,0 +1,51 @@
+name: Cloud Run cost guard
+on:
+  schedule:
+    - cron: '35 14 * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Deploy to Cloud Run']
+    branches: [main]
+    types: [completed]
+  pull_request:
+    paths:
+      - '.github/scripts/cloud-run-cost*.mjs'
+      - '.github/workflows/cloud-run-cost.yml'
+      - 'scripts/infra-observability.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node --test .github/scripts/cloud-run-cost.test.mjs
+  audit:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Check routing after releases and daily spend outside releases
+        env:
+          GCP_BILLING_EXPORT_TABLE: ${{ vars.GCP_BILLING_EXPORT_TABLE }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'routes' || github.event_name == 'workflow_dispatch' && 'preflight' || 'daily' }}
+        run: node .github/scripts/cloud-run-cost.mjs "$MODE"
