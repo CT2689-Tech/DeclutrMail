@@ -169,7 +169,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'bulk-delete-emails-from-one-sender',
     path: '/how-to/bulk-delete-emails-from-one-sender',
     publishedAt: '2026-07-14',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'Delete all emails from one sender in Gmail',
     quickAnswer:
@@ -215,7 +215,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
         steps: [
           {
             name: 'Search the exact address',
-            text: 'Enter from:(offers@example.com). For a safer first pass, add older_than:1y or -label:important and inspect the resulting set.',
+            text: 'Enter from:(offers@example.com). Add older_than:1y to start with older messages. Check each conversation for receipts and replies you want to keep.',
           },
           {
             name: 'Open a sample',
@@ -976,7 +976,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'delete-all-promotions-emails-gmail',
     path: '/how-to/delete-all-promotions-emails-gmail',
     publishedAt: '2026-11-18',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'How to delete all Promotions emails in Gmail',
     quickAnswer:
@@ -1251,7 +1251,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'delete-old-emails-gmail-by-date',
     path: '/how-to/delete-old-emails-gmail-by-date',
     publishedAt: '2026-11-18',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'How to delete old emails in Gmail by date',
     quickAnswer:
@@ -1332,7 +1332,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
         bullets: [
           'older_than:2y category:promotions limits the set to an inbox category.',
           'older_than:2y from:updates@example.com limits it to one address.',
-          'older_than:2y -is:starred leaves out email you starred.',
+          'older_than:2y -is:starred finds older unstarred messages. Check the thread for starred replies.',
           'older_than:2y has:attachment shows old email with attachments, which is worth reading before deleting.',
         ],
         callout: {
@@ -1397,7 +1397,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'delete-all-unread-emails-gmail',
     path: '/how-to/delete-all-unread-emails-gmail',
     publishedAt: '2026-11-18',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'How to delete all unread emails in Gmail',
     quickAnswer:
@@ -1471,7 +1471,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
           'is:unread older_than:6m limits the set to unread email more than six months old.',
           'is:unread category:promotions limits it to an inbox category, if you use categories.',
           'is:unread from:offers@example.com limits it to one address.',
-          'is:unread -is:starred leaves out email you starred.',
+          'is:unread -is:starred finds unread, unstarred messages. Check the thread for starred replies.',
         ],
         callout: {
           title: 'Exclusions work on messages, not conversations',
@@ -1534,7 +1534,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'clean-up-gmail-inbox',
     path: '/how-to/clean-up-gmail-inbox',
     publishedAt: '2026-11-18',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'How to clean up a Gmail inbox',
     quickAnswer:
@@ -1645,7 +1645,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
         id: 'what-to-leave-alone',
         title: 'Decide what to leave alone',
         paragraphs: [
-          'Some email should survive any bulk pass: people you write to, financial notices, account security, and anything you are unsure about. In Gmail, star those messages and add -is:starred to a search before selecting all of it.',
+          'Some email should survive any bulk pass: people you write to, financial notices, account security, and anything you are unsure about. Even with -is:starred, Gmail can show conversations containing starred replies. Leave the whole conversation unselected if you need any part of it.',
           'In DeclutrMail, mark those senders Protected. Protected senders stay out of bulk and automatic cleanup.',
         ],
         callout: {
@@ -1838,7 +1838,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
     slug: 'recover-deleted-emails-gmail',
     path: '/how-to/recover-deleted-emails-gmail',
     publishedAt: '2026-11-18',
-    updatedAt: '2026-11-18',
+    updatedAt: '2026-12-31',
     kind: 'How-to guide',
     title: 'How to recover deleted emails in Gmail',
     quickAnswer:
@@ -1941,7 +1941,7 @@ const HOW_TO_BODIES: Record<HowToSlug, Omit<LearnArticle, 'related'>> = {
         title: 'Make the next cleanup easier to reverse',
         paragraphs: [
           'Archive first when you are unsure. Archived email does not go to Trash, so the 30-day Trash limit does not apply to it.',
-          'Before a bulk delete, open a few results from the search and narrow it with from:, older_than:, or -is:starred. A smaller, checked set is easier to recover than a large one.',
+          'Narrow the search with from: or older_than: first. Check each conversation for replies you need before deleting.',
         ],
       },
     ],

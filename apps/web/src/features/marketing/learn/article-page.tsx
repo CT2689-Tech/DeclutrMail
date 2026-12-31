@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { SenderWalkthrough } from '@/features/marketing/landing/sender-walkthrough';
 import { TrustRow } from '@/features/marketing/trust/trust-row';
+import { GmailSearch } from './gmail-search';
 import { demoForTopic } from './journey-links';
 import { JsonLd } from '@/features/marketing/json-ld';
 import { siteUrl } from '@/features/marketing/landing/urls';
@@ -191,6 +192,14 @@ export function ArticlePage({ article }: { article: LearnArticle }) {
           <p id="quick-answer">{article.quickAnswer}</p>
         </section>
       ) : null}
+
+      {article.slug === 'delete-all-promotions-emails-gmail' ? (
+        <GmailSearch initialScope="category:promotions" />
+      ) : null}
+      {article.slug === 'delete-all-unread-emails-gmail' ? (
+        <GmailSearch initialScope="is:unread" />
+      ) : null}
+      {article.slug === 'delete-old-emails-gmail-by-date' ? <GmailSearch initialScope="" /> : null}
 
       {article.slug === 'is-it-safe-to-connect-gmail-app' ? <TrustRow /> : null}
 
