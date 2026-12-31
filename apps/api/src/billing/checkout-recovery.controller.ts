@@ -6,13 +6,13 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { OAuth2Client } from 'google-auth-library';
+import { googleOAuthClient } from '../gmail/google-oauth-client.js';
 import { CheckoutRecoveryScheduler } from './checkout-recovery.scheduler.js';
 import { RECOVERY_ENDPOINT, RECOVERY_IDENTITY } from './checkout-recovery.trigger.js';
 
 @Controller('internal/checkout-recovery')
 export class CheckoutRecoveryController {
-  private readonly verifier = new OAuth2Client();
+  private readonly verifier = googleOAuthClient({});
   constructor(private readonly scheduler: CheckoutRecoveryScheduler) {}
   @Post()
   @HttpCode(204)
