@@ -1,6 +1,6 @@
 {
   "snapshot_date": "2026-12-31",
-  "snapshot_ts": "2026-12-31T19:42:49Z",
+  "snapshot_ts": "2026-12-31T20:05:14Z",
   "gcp_project": "declutrmail-ai-prod",
   "cloud_run": {
     "api": {
@@ -8,13 +8,13 @@
       "latest_revision": [
         {
           "metadata": {
-            "creationTimestamp": "2026-12-22T19:56:52.861147Z",
-            "name": "declutrmail-api-01123-peg"
+            "creationTimestamp": "2026-12-31T20:03:39.947641Z",
+            "name": "declutrmail-api-01126-weg"
           },
           "spec": {
             "containers": [
               {
-                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:cb75818b4f4a90d88a996ba602ea40b265354e7afe76fb905811d3e521dcb757"
+                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:447704dbd16e57cb4243b1a895685aea94aab9008278cfd9088a77c8a4037253"
               }
             ]
           },
@@ -193,7 +193,7 @@
           "traffic": [
             {
               "percent": 100,
-              "revisionName": "declutrmail-api-01123-peg"
+              "revisionName": "declutrmail-api-01126-weg"
             }
           ]
         }
@@ -204,13 +204,13 @@
       "latest_revision": [
         {
           "metadata": {
-            "creationTimestamp": "2026-12-22T19:55:30.759190Z",
-            "name": "declutrmail-worker-00349-t84"
+            "creationTimestamp": "2026-12-31T20:02:35.316926Z",
+            "name": "declutrmail-worker-00350-g7c"
           },
           "spec": {
             "containers": [
               {
-                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:cb75818b4f4a90d88a996ba602ea40b265354e7afe76fb905811d3e521dcb757"
+                "image": "us-central1-docker.pkg.dev/declutrmail-ai-prod/declutrmail/api@sha256:447704dbd16e57cb4243b1a895685aea94aab9008278cfd9088a77c8a4037253"
               }
             ]
           },
@@ -371,7 +371,7 @@
           "traffic": [
             {
               "percent": 100,
-              "revisionName": "declutrmail-worker-00349-t84"
+              "revisionName": "declutrmail-worker-00350-g7c"
             }
           ]
         }
