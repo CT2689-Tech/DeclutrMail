@@ -3,21 +3,9 @@ import Link from 'next/link';
 import { tokens } from '@declutrmail/shared';
 import type { ActivityReviewOutcomeWire, ActivityWeeklyReviewWire } from '@/lib/api/activity';
 
-const { color, font, motion, radius, shadow, text } = tokens;
+import { OUTCOME_CHIPS } from './activity-filter-fields';
 
-/**
- * The five factual outcomes, in the Filter popover's order and words — a
- * chip here and the active-filter chip it produces must read the same.
- */
-export const WEEKLY_OUTCOMES: ReadonlyArray<{ key: ActivityReviewOutcomeWire; label: string }> = [
-  { key: 'completed', label: 'Completed' },
-  { key: 'skipped', label: 'Dismissed by you' },
-  { key: 'failed', label: 'Failed' },
-  // A failed action that succeeded on retry — never a user's Undo, which
-  // lands in no bucket here (QA-undo-20260828-03).
-  { key: 'recovered', label: 'Fixed on retry' },
-  { key: 'protected', label: 'Skipped for Protected' },
-];
+const { color, font, motion, radius, shadow, text } = tokens;
 
 /**
  * Destination for one count. Carries the active sender filter so a
@@ -45,7 +33,7 @@ export function outcomeHref(
  * outcome tiles — a zero stays, muted, so the row never reflows. It shows
  * once the mailbox has any activity (this week or ever); a mailbox with
  * none leaves it to the list's empty state. Each tile opens exactly the
- * records it counts (Failed says "Review"); the active one links back out
+ * records it counts; the active one links back out
  * (`clearHref`).
  */
 export function WeeklyReviewStrip({
@@ -92,7 +80,7 @@ export function WeeklyReviewStrip({
     );
   }
   if (!review) return null;
-  const weekHasAny = WEEKLY_OUTCOMES.some(({ key }) => review[key] > 0);
+  const weekHasAny = OUTCOME_CHIPS.some(({ value }) => review[value] > 0);
   if (!weekHasAny && !hasAnyActivity) return null;
   return (
     <section
@@ -126,16 +114,16 @@ export function WeeklyReviewStrip({
           gap: 2,
         }}
       >
-        {WEEKLY_OUTCOMES.map(({ key, label }) => {
+        {OUTCOME_CHIPS.map(({ value: key, label }) => {
           const isActive = activeOutcome === key;
           const count = review[key];
-          const isFailed = key === 'failed' && count > 0;
+          const needsReview = key === 'failed' && count > 0;
           return (
             <Link
               key={key}
               href={isActive ? clearHref : outcomeHref(key, review, senderQuery)}
               aria-current={isActive ? 'page' : undefined}
-              aria-label={`${count} ${label}${isActive ? ', showing — select to clear' : isFailed ? ', Review' : ''}`}
+              aria-label={`${count} ${label}${isActive ? ', showing — select to clear' : ''}`}
               data-outcome-tile={key}
               onMouseEnter={(e) => {
                 if (!isActive) e.currentTarget.style.background = color.fill;
@@ -160,26 +148,13 @@ export function WeeklyReviewStrip({
                 data-outcome-count={key}
                 style={{
                   ...tokens.typography.stat,
-                  color: isFailed ? color.dangerText : count === 0 ? color.fgMuted : color.fg,
+                  color: needsReview ? color.amber : count === 0 ? color.fgMuted : color.fg,
                 }}
               >
                 {count.toLocaleString('en-US')}
               </span>
-              <span
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  fontSize: text.sm,
-                  color: isActive ? color.primary : color.fgMuted,
-                }}
-              >
+              <span style={{ fontSize: text.sm, color: isActive ? color.primary : color.fgMuted }}>
                 {label}
-                {/* The tile already opens the failed records; the word says so. */}
-                {isFailed && !isActive && (
-                  <span style={{ fontWeight: 600, color: color.dangerText }}>Review</span>
-                )}
               </span>
             </Link>
           );

@@ -74,7 +74,7 @@ import {
   useActivityWeeklyReview,
   useRevertActivity,
 } from './api/use-activity';
-import { WeeklyReviewStrip, WEEKLY_OUTCOMES } from './weekly-review-strip';
+import { WeeklyReviewStrip } from './weekly-review-strip';
 import styles from './activity-screen.module.css';
 import { track } from '@/lib/posthog';
 import { addBreadcrumb } from '@/lib/sentry';
@@ -85,6 +85,7 @@ import {
 } from './activity-route-filters';
 import {
   OUTCOME_CHIPS,
+  outcomeLabel,
   SOURCE_CHIPS,
   SenderSearchInput,
   VERB_CHIPS,
@@ -132,7 +133,7 @@ const ActivityInteractionBlocked = createContext(false);
  *   1. Header — h1 + sender search (B9) + Filter + support bundle export
  *   2. Active filters — removable chips + Clear (only when any is set)
  *   3. Summary — D59 window counts in a raised panel (each with its
- *      all-time total) + the failed-actions link; zeros stay, muted
+ *      all-time total) + the review link; zeros stay, muted
  *   4. Action chips — the B8 verb filter, on the page
  *   5. Last 7 days — D246 outcome tiles in a raised panel
  *   6. Bulk action bar (B7 — only visible when ≥1 row selected)
@@ -418,7 +419,7 @@ export function ActivityScreen() {
     weeklyQuery.isError ||
     Boolean(
       weeklyQuery.data &&
-      (hasAnyActivity || WEEKLY_OUTCOMES.some(({ key }) => weeklyQuery.data![key] > 0)),
+      (hasAnyActivity || OUTCOME_CHIPS.some(({ value }) => weeklyQuery.data![value] > 0)),
     );
   const weeklyStrip = (
     <WeeklyReviewStrip
@@ -1019,7 +1020,7 @@ function SummaryRow({
   hasUndoneRows: boolean;
   verbs: readonly ActivityVerbFilterWire[];
   onVerbs: (next: readonly ActivityVerbFilterWire[]) => void;
-  /** The same window, narrowed to the failed records this count names. */
+  /** The same window, narrowed to the records needing review. */
   failedHref: string;
 }) {
   // A mailbox with nothing counted, ever, gets the list's empty state
@@ -1076,7 +1077,8 @@ function SummaryRow({
                 textDecoration: 'none',
               }}
             >
-              {stats.needsAttention} failed · Review
+              Review {formatCount(stats.needsAttention)}{' '}
+              {stats.needsAttention === 1 ? 'item' : 'items'}
             </Link>
           )}
         </div>
@@ -1417,7 +1419,7 @@ function ActiveFilterChips({
   for (const outcome of outcomes) {
     chips.push({
       key: `outcome:${outcome}`,
-      label: OUTCOME_CHIPS.find((chip) => chip.value === outcome)?.label ?? outcome,
+      label: outcomeLabel(outcome),
       onRemove: () => onOutcomes?.(outcomes.filter((item) => item !== outcome)),
     });
   }
@@ -1939,7 +1941,11 @@ export function activityResultColor(row: ActivityRowWire): string {
   if (row.executionState?.kind === 'failed' || row.action === 'unsubscribe_failed') {
     return color.dangerText;
   }
-  if (row.action === 'unsubscribe_unconfirmed' || row.action === 'unsubscribe_action_required') {
+  if (
+    row.action === 'unsubscribe_unconfirmed' ||
+    row.action === 'unsubscribe_action_required' ||
+    row.action === 'unsubscribe_unavailable'
+  ) {
     return color.amber;
   }
   if (row.action.startsWith('unsubscribe')) return color.primary;
@@ -2256,6 +2262,11 @@ function ActivityRow({
             {actions}
           </div>
         </div>
+      )}
+      {row.action === 'unsubscribe_unconfirmed' && (
+        <p style={{ margin: 0, fontSize: text.sm, color: color.fgMuted }}>
+          Check for new mail from this list before sending another request.
+        </p>
       )}
       {showFeedback && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

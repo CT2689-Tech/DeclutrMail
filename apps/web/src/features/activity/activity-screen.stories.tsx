@@ -325,6 +325,28 @@ export const Populated: Story<typeof ActivityScreen> = {
   render: (_args: ComponentProps<typeof ActivityScreen>) => frame(makeClient(ROWS, '30d', 'all')),
 };
 
+export const UnconfirmedUnsubscribe: Story<typeof ActivityScreen> = {
+  render: () => {
+    const rows = ROWS.filter(
+      (row) => row.action === 'unsubscribe' || row.action === 'unsubscribe_confirmed',
+    )
+      .map((row) =>
+        row.action === 'unsubscribe_confirmed'
+          ? { ...row, action: 'unsubscribe_unconfirmed' as const }
+          : row,
+      )
+      .reverse();
+    return frame(
+      makeClient(rows, '30d', 'all', undefined, {
+        ...ZERO_STATS,
+        unsubscribed: 1,
+        senderCounts: { ...ZERO_STATS.senderCounts, unsubscribed: 1, kept: 0 },
+        needsAttention: 1,
+      }),
+    );
+  },
+};
+
 /** Empty — D212 empty state with widen-window suggestion. */
 export const Empty: Story<typeof ActivityScreen> = {
   parameters: {
