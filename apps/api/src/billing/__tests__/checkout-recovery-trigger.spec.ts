@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { createPublicKey } from 'node:crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestKey, pubsubClaims } from '../../webhooks/__tests__/jwt-helpers.js';
 import { CheckoutRecoveryController } from '../checkout-recovery.controller.js';
@@ -36,14 +38,16 @@ beforeEach(() => {
   session.close.mockResolvedValue(undefined);
   session.confirm.mockResolvedValue(undefined);
   vi.mocked(openExecutorSession).mockResolvedValue(session);
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockImplementation(async () => Response.json({ keys: [key.publicJwk] })),
-  );
+  vi.spyOn(OAuth2Client.prototype, 'getFederatedSignonCertsAsync').mockResolvedValue({
+    certs: {
+      synthetic: createPublicKey(key.privateKey).export({ type: 'spki', format: 'pem' }).toString(),
+    },
+    format: 'PEM' as Awaited<ReturnType<OAuth2Client['getFederatedSignonCertsAsync']>>['format'],
+  });
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
