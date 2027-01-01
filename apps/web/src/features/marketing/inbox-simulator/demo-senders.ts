@@ -28,6 +28,8 @@ export interface DemoSenderSeed {
   protection: ProtectionReasonWire | null;
   unsubscribe: UnsubscribeMethod;
   subjects: readonly [string, string, string];
+  /** Optional one-off subject for the first email in the youngest inbox bucket. */
+  recentSubject?: string;
   inbox: DemoBuckets;
   archived: DemoBuckets;
   /** The sample suggestion shown in Guided Review and the detail pane. */
@@ -72,6 +74,7 @@ export const DEMO_SENDERS: readonly DemoSenderSeed[] = [
     wroteTo: 0,
     protection: null,
     unsubscribe: 'one_click',
+    recentSubject: 'Your Market Finds receipt',
     subjects: ['A deal picked for you', 'Last chance this week', 'Your saved items'],
     inbox: [41, 37, 34, 52, 27],
     archived: [9, 13, 28, 79, 98],

@@ -171,7 +171,26 @@ export function SendersDemo() {
 
   return (
     <div className="dm-senders-demo" onClickCapture={onLinkClick}>
-      <div className="dm-senders-demo-note">{WS3_COPY['ws3.demo.senders.note']}</div>
+      <div className="dm-senders-demo-note">
+        {WS3_COPY['ws3.demo.senders.note']}
+        <details>
+          <summary>Find the receipt</summary>
+          <ol>
+            <li>
+              Open the menu for <strong>Market Finds</strong> and choose <strong>Archive</strong> to
+              see a preview.
+            </li>
+            <li>
+              Set <strong>Email age</strong> to <strong>Any age</strong>. Choose{' '}
+              <strong>Show 5</strong> to find a recent receipt among the offers.
+            </li>
+            <li>
+              Switch to <strong>Older than 30 days</strong>. The receipt drops out because of its
+              date. Choose <strong>Cancel</strong> to leave the sample unchanged.
+            </li>
+          </ol>
+        </details>
+      </div>
       {ready ? (
         <QueryClientProvider client={queryClient}>
           <StaticAuthProvider me={DEMO_ME}>
