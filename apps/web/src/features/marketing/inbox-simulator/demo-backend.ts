@@ -199,6 +199,7 @@ function triState(raw: string | null): boolean | null {
 }
 
 export function createDemoBackend(options: { jobMs?: number } = {}): DemoBackend {
+  const sampleTime = Date.now();
   const jobMs = options.jobMs ?? 600;
   const unhandled: string[] = [];
   let sequence = 0;
@@ -584,27 +585,31 @@ export function createDemoBackend(options: { jobMs?: number } = {}): DemoBackend
   /** The sender's current email, newest first, one row per message. */
   function messages(sender: DemoSender, scope: string): MailMessageRow[] {
     const rows: MailMessageRow[] = [];
+    const seed = DEMO_SENDERS.find((entry) => entry.id === sender.id)!;
     DEMO_AGES.forEach((age, index) => {
-      const places = [
-        ...(scope !== 'archived' ? [['inbox', sender.inbox[index]!] as const] : []),
-        ...(scope !== 'inbox' ? [['archived', sender.archived[index]!] as const] : []),
-      ];
-      let n = 0;
-      for (const [location, count] of places) {
-        for (let i = 0; i < count; i += 1, n += 1) {
-          const id = `${sender.id}-${age}-${location}-${i}`;
-          rows.push({
-            id,
-            providerMessageId: id,
-            providerThreadId: id,
-            subject: sender.subjects[n % sender.subjects.length]!,
-            snippet: 'Sample email. The demo holds no message text.',
-            internalDate: iso(Date.now() - age * DAY_MS - n * 3 * 3_600_000),
-            isUnread: location === 'inbox' && (n * 37) % 100 >= sender.readPct,
-            location,
-            sizeBytes: 48_000,
-          });
-        }
+      // Each action moves a whole age bucket. In the initial ordering, inbox
+      // mail comes first. Archive keeps it there, while inbox-only Delete
+      // leaves just the original archived tail. Filtering must never renumber it.
+      const inbox = sender.inbox[index]!;
+      const remaining = inbox + sender.archived[index]!;
+      const first = inbox === 0 && remaining <= seed.archived[index]! ? seed.inbox[index]! : 0;
+      for (let n = first; n < first + remaining; n += 1) {
+        const location = n < inbox ? 'inbox' : 'archived';
+        if (scope !== 'all_mail' && scope !== location) continue;
+        const id = `${sender.id}-${age}-${n}`;
+        const regularSubject = sender.subjects[n % sender.subjects.length]!;
+        rows.push({
+          id,
+          providerMessageId: id,
+          providerThreadId: id,
+          subject:
+            index === 0 && n === 0 ? (sender.recentSubject ?? regularSubject) : regularSubject,
+          snippet: 'Sample email. The demo holds no message text.',
+          internalDate: iso(sampleTime - age * DAY_MS - n * 3 * 3_600_000),
+          isUnread: n < seed.inbox[index]! && (n * 37) % 100 >= sender.readPct,
+          location,
+          sizeBytes: 48_000,
+        });
       }
     });
     return rows;
@@ -615,7 +620,7 @@ export function createDemoBackend(options: { jobMs?: number } = {}): DemoBackend
     const pick = (days: number | null): CompositePreviewMessage[] =>
       rows
         .filter(
-          (row) => days === null || Date.now() - Date.parse(row.internalDate) >= days * DAY_MS,
+          (row) => days === null || sampleTime - Date.parse(row.internalDate) >= days * DAY_MS,
         )
         .slice(0, 5)
         .map((row) => ({ subject: row.subject, date: row.internalDate }));

@@ -14,7 +14,7 @@ import type {
   UndoRevertResult,
   UnsubscribeBacklogResult,
 } from '@/lib/api/actions';
-import type { SenderDetailDto, SenderListEnvelope } from '@/lib/api/senders';
+import type { MailMessageRow, SenderDetailDto, SenderListEnvelope } from '@/lib/api/senders';
 import type { UndoWireEntry } from '@/features/undo/query-options';
 
 import { createDemoBackend } from './demo-backend';
@@ -30,9 +30,12 @@ function client(jobMs = 0) {
     const json = (await res.json()) as { data: T; meta?: unknown; error?: { code: string } };
     return { status: res.status, ...json };
   };
+  const marketMail = async (scope: string) =>
+    (await call<MailMessageRow[]>('GET', `/api/senders/market/messages?scope=${scope}&limit=50`))
+      .data;
   const sender = async (id: string) =>
     (await call<SenderDetailDto>('GET', `/api/senders/${id}`)).data;
-  return { backend, call, sender };
+  return { backend, call, sender, marketMail };
 }
 
 const future = () => new Date(Date.now() + 7 * 86_400_000).toISOString();
@@ -103,6 +106,42 @@ describe('demo backend', () => {
     )) as unknown as SenderListEnvelope;
     expect(second.data).toHaveLength(4);
     expect(second.meta.query).toBeUndefined();
+  });
+
+  it('keeps the same archived sample across scopes and after an inbox-only Delete', async () => {
+    const { call, marketMail } = client();
+    const all = await marketMail('all_mail');
+    const archived = all.filter((mail) => mail.location === 'archived');
+    expect(archived).toHaveLength(9);
+    expect((await marketMail('archived')).slice(0, 9)).toEqual(archived);
+
+    await call('POST', '/api/actions', {
+      selector: { type: 'sender', senderId: 'market' },
+      primary: { type: 'delete', reach: 'inbox_only' },
+    });
+    expect((await marketMail('all_mail')).slice(0, 9)).toEqual(archived);
+    expect(await marketMail('inbox')).toHaveLength(0);
+  });
+
+  it('keeps a single recent receipt with the same identity through Archive and Undo', async () => {
+    const { call, marketMail } = client();
+    const inbox = await marketMail('inbox');
+    const receipt = inbox[0]!;
+    expect(receipt.subject).toBe('Your Market Finds receipt');
+    expect(inbox.filter((mail) => mail.subject === receipt.subject)).toHaveLength(1);
+    expect((await marketMail('archived')).some((mail) => mail.subject === receipt.subject)).toBe(
+      false,
+    );
+    const job = (
+      await call<CompositeActionEnqueueResult>('POST', '/api/actions', {
+        selector: { type: 'sender', senderId: 'market' },
+        primary: { type: 'archive' },
+      })
+    ).data;
+    const done = (await call<ActionStatusResult>('GET', `/api/actions/${job.actionId}`)).data;
+    expect((await marketMail('archived'))[0]).toEqual({ ...receipt, location: 'archived' });
+    await call('POST', `/api/undo/${done.undoToken}`);
+    expect((await marketMail('inbox'))[0]).toEqual(receipt);
   });
 
   it('previews "at least N days old" for inbox and for inbox + archived', async () => {

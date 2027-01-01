@@ -10,3 +10,16 @@
   color: var(--dm-fg-soft);
   font-size: 13px;
 }
+.dm-senders-demo-note summary {
+  width: fit-content;
+  padding-block: 6px;
+  margin-top: 4px;
+  cursor: pointer;
+  color: var(--dm-primary);
+  font-weight: 600;
+}
+.dm-senders-demo-note ol {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+  line-height: 1.6;
+}

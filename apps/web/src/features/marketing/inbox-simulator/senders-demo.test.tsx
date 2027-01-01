@@ -139,6 +139,23 @@ describe('SendersDemo', () => {
     expect(screen.queryByText('Catalog Club')).not.toBeInTheDocument();
   });
 
+  it('lets a visitor preview older offers without the recent receipt and cancel', async () => {
+    await renderDemo();
+    fireEvent.click(screen.getByText('Find the receipt'));
+    expect(screen.getByText(/The receipt drops out/)).toBeVisible();
+    const dialog = await openVerb('Market Finds', 'Archive');
+    const age = within(dialog).getByRole('combobox', { name: 'Email age' });
+    fireEvent.change(age, { target: { value: 'all' } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show 5 of 191' }));
+    expect(dialog).toHaveTextContent('Your Market Finds receipt');
+    fireEvent.change(age, { target: { value: '30' } });
+    expect(dialog).toHaveTextContent('150 emails');
+    expect(dialog).not.toHaveTextContent('Your Market Finds receipt');
+    expect(dialog).toHaveTextContent('A deal picked for you');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(row('Market Finds')).toHaveTextContent('191 in inbox');
+  });
+
   it('archives one sender after a preview, and Undo puts the email back', async () => {
     await renderDemo();
     const dialog = await openVerb('Northstar Weekly', 'Archive');
