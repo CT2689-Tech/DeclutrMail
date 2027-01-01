@@ -19,7 +19,13 @@ import {
 const MIGRATIONS_DIR = join(import.meta.dirname, '..', 'migrations');
 const VERIFIED_AT = new Date('2027-01-01T00:00:00Z');
 const CONSUMED_AT = new Date('2027-01-01T00:00:01Z');
-const EXPIRES_AT = new Date('2030-01-01T00:00:00Z');
+// Keep the entire preview timeline fixed. Database defaults use the test run's
+// clock, which can put creation after verification or expiration.
+const PREVIEW_TIMES = {
+  createdAt: new Date('2026-12-31T23:59:59Z'),
+  updatedAt: new Date('2026-12-31T23:59:59Z'),
+  expiresAt: new Date('2027-01-01T00:05:00Z'),
+};
 
 async function freshDb() {
   const pg = new PGlite({ extensions: { citext } });
@@ -185,7 +191,7 @@ describe('action recovery foundation (migration 0039)', () => {
       rootActionId: rootId,
       currentActionId: rootId,
       targetMessageIds: ['message-1', 'message-2'],
-      expiresAt: EXPIRES_AT,
+      ...PREVIEW_TIMES,
     };
 
     await db.insert(actionRecoveryPreviews).values(preview);
@@ -203,7 +209,7 @@ describe('action recovery foundation (migration 0039)', () => {
         rootActionId: rootId,
         currentActionId: rootId,
         targetMessageIds: ['message-1', 'message-2'],
-        expiresAt: EXPIRES_AT,
+        ...PREVIEW_TIMES,
       })
       .returning({ id: actionRecoveryPreviews.id });
 
@@ -213,6 +219,7 @@ describe('action recovery foundation (migration 0039)', () => {
         status: 'ready',
         outcome: 'already_applied',
         verifiedCount: 2,
+        updatedAt: VERIFIED_AT,
         verifiedAt: VERIFIED_AT,
       })
       .where(eq(actionRecoveryPreviews.id, preview!.id));
@@ -242,6 +249,7 @@ describe('action recovery foundation (migration 0039)', () => {
         .update(actionRecoveryPreviews)
         .set({
           status: 'consumed',
+          updatedAt: CONSUMED_AT,
           consumedAt: CONSUMED_AT,
           recoveryActionId: repairAction!.id,
           confirmationFingerprint: 'a'.repeat(64),
@@ -266,7 +274,8 @@ describe('action recovery foundation (migration 0039)', () => {
         remainingMessageIds: [],
         verifiedCount: 0,
         verifiedAt: VERIFIED_AT,
-        expiresAt: EXPIRES_AT,
+        ...PREVIEW_TIMES,
+        updatedAt: CONSUMED_AT,
         consumedAt: CONSUMED_AT,
       }),
     ).resolves.toBeDefined();
